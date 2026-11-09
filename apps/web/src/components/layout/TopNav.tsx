@@ -1,10 +1,11 @@
 import { NavLink } from 'react-router-dom';
 import { cn } from '@/lib/cn';
 import { BrandMark } from './BrandMark';
-import { IconActivity, IconCalendar, IconDashboard, IconShield, IconTag, IconUsers } from '@/components/icons';
+import { IconActivity, IconCalendar, IconDashboard, IconGlobe, IconShield, IconTag, IconUsers } from '@/components/icons';
 
 const NAV_ITEMS = [
   { to: '/', label: '概览', hint: '伙伴共建与关键指标', icon: <IconDashboard width={16} height={16} />, end: true },
+  { to: '/global', label: '全球视角', hint: '合作伙伴与局点的世界地图', icon: <IconGlobe width={16} height={16} />, end: false },
   { to: '/activity', label: '社区活跃度', hint: '贡献与成果明细', icon: <IconActivity width={16} height={16} />, end: false },
   { to: '/releases', label: '版本发布', hint: '组件 Release 发布情况', icon: <IconTag width={16} height={16} />, end: false },
   { to: '/summits', label: '社区参展', hint: '社区参加的行业峰会与展会', icon: <IconCalendar width={16} height={16} />, end: false },
