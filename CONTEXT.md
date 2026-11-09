@@ -28,8 +28,11 @@ _Avoid_: 绑定, 关联, 自动匹配, 合并
 **自然人 (Person)**: 跨来源被认定为同一个人的身份根，由不可变的人工分配标识 `personId` 指称（取可读 slug，重名时末尾加数字）；档案存于 `data/persons.json`，含展示名 `displayName` 与归属组织 `orgId`（可空）。一经创建仅可改名与调整归属，删除为不可逆物理删除（仅限误建）。
 _Avoid_: 用户, 账号, contributor
 
-**个人模式 (Person Mode)**: 活跃度页的第二种视角（与「组织视角」并列，URL `?mode=person`）：选**自然人**看跨来源**统一画像**（GitHub 四项 + 仓库并集 + Confluence 三项 + 名下账号分解），或选**单个账号**直接下钻对应来源的明细（GitHub 事件 / Confluence 需求事实）。全部数字**服务端读时派生**（`/api/person-*` 四端点），前端只展示；`repos` 取名下账号 `repoIds` **并集**（非求和）；认领 many-to-many **全并**、无跨人物去重；画像**恒全历史**——面板内时间区间**只作用于 GitHub 事件明细**（ADR-0020）。候选池含未认领 / 多认领账号。
+**个人模式 (Person Mode)**: 活跃度页的第二种视角（与「组织视角」并列，URL `?mode=person`）：内容之上新增**自然人排行榜**（ADR-0023，见下条），之下选**自然人**看跨来源**统一画像**（GitHub 四项 + 仓库并集 + Confluence 三项 + 名下账号分解），或选**单个账号**直接下钻对应来源的明细（GitHub 事件 / Confluence 需求事实）。全部数字**服务端读时派生**（`/api/person-*` 端点，含 `person-rank` 共五个），前端只展示；`repos` 取名下账号 `repoIds` **并集**（非求和）；认领 many-to-many **全并**、无跨人物去重；画像与 Confluence 指标**恒全历史**——面板内时间区间**只作用于 GitHub 事件明细与排行榜 GitHub 段**（ADR-0020）。候选池含未认领 / 多认领账号；实体选择器为**自绘可搜索 combobox**（非原生 select，ADR-0023）。
 _Avoid_: 用户模式, 个人视角（与「认领目标」的左栏语境混淆时）
+
+**自然人排行榜 (Person Rank)**: 个人模式内容之上的跨来源 Top20 榜（`GET /api/person-rank`，ADR-0023）：主体为**自然人**（排除 bot、未认领账号不进榜），七指标单榜 + Segmented 切换（合并 PR / 提交 / Issue / 代码行 / 需求 / 议题分享 / 编辑量），**不做加权总分**；时间口径**双轨**——GitHub 段跟随面板 from/to 切片、Confluence 段恒全历史并在卡脚标注；服务端返回**全量自然人矩阵**（读时派生，复用 `deriveGithubFromEvents` + `toConfluenceAccountViews`），**Top20 截断与排序在前端**（与组织视角 ContributorRankCard 同形态），固定 Top20 不分页；点击榜单条目 = 选中该自然人（URL `?person=` 联动画像）。
+_Avoid_: 贡献榜（与组织视角 ContributorRankCard 账号维度混淆）, 综合评分榜
 
 **贡献者 (Contributor)**: **GitHub 账号维度**的个人档案（**账号档案**），存于 `data/github-accounts.json`，主键 `contributorId`（≈ GitHub login 小写）、稳定键 `githubId`。是「人工档案（`joinedAt`/`description`）+ 采集回填指标（`github`）」的混合实体，但自**事件明细**上线后读路径只取**展示与归属字段**（`name` / `avatarUrl` / `githubId` / 采集口径 `orgId`），其 `github` 指标与 `repoIds` 降级为**基线快照**（对外数字一律由事件派生）。**不是**自然人：多个 Contributor 可认领为同一 Person，一个 Contributor 只对一个 GitHub 账号。与「自然人 (Person)」严格区分，勿混用「用户/成员」指代。⚠️ 有档案但本轮无事件的账号**不进任何出参**；反之事件里有、档案里没有的 login 由派生层用事件 `author` 快照**兜底合成**（不会丢）。
 _Avoid_: 用户, 成员, 自然人

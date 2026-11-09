@@ -1162,8 +1162,9 @@ erDiagram
 | 23 | GET | `/api/person-github-events` | **GitHub 事件明细**下钻（自然人名下账号并集 / 单账号；半开区间 + `truncated`） | 社区活跃度 · 个人模式（ADR-0020，见 5.3.20） |
 | 24 | GET | `/api/person-confluence-requirements` | **Confluence 需求级事实**明细（恒全历史；文件缺失降级「待采集」） | 社区活跃度 · 个人模式（ADR-0020/0021，见 5.3.21） |
 | 25 | GET | `/api/person-candidates` | 个人模式**候选池**（有任一来源贡献的自然人 + 全部账号，供选择器） | 社区活跃度 · 个人模式（ADR-0020，见 5.3.22） |
+| 26 | GET | `/api/person-rank` | **自然人跨来源排行榜矩阵**（GitHub 四项随区间 + Confluence 三项恒全历史；前端按指标排序取 Top20） | 社区活跃度 · 个人模式（ADR-0023，见 5.3.23） |
 
-> 第 10～13 项为**只读**（不鉴权，但响应为 `no-store`，见 5.1 缓存头）；第 14～18 项为**写接口**，统一位于 `/api/identity/*`，需要 `X-Admin-Token`（见 5.1 与 5.3.14）。第 19 项为普通只读接口（缓存策略同 5.1 看板接口），已由 Confluence 视图账号榜直接调用（`useConfluenceAccounts` → `ConfluenceAccountRankCard`），其数据同时由 `CandidateService` 在服务端直接读取（见 5.3.11）。第 4、19 两项均按**生效归属 `effectiveOrgId`** 读时派生（人工认领优先，ADR-0010）。第 3、8、20 三项同属 **GitHub 事件明细派生族**（原子事实 `github-events.json`，见 3.12），三段数字恒等；它们与第 1 项的 `externalDeveloperCount` 一样，在事件文件缺失 / 结构非法时一并返回 `50001`。第 21 项同属 **GitHub Release 派生族**（原子事实 `github-releases.json`，见 3.13），文件缺失 / 结构非法时返回 `50001`。第 22～25 项为**个人模式（ADR-0020）只读端点**：第 22、23 项属 GitHub 事件派生族（23 与 5.3.3 / 5.3.8 / 5.3.17 同区间口径），第 24 项读 ADR-0021 新增的需求级事实文件（缺失降级「待采集」而非 `50001`）；自然人不存在统一返回 `40403`（`PERSON_NOT_FOUND`）。
+> 第 10～13 项为**只读**（不鉴权，但响应为 `no-store`，见 5.1 缓存头）；第 14～18 项为**写接口**，统一位于 `/api/identity/*`，需要 `X-Admin-Token`（见 5.1 与 5.3.14）。第 19 项为普通只读接口（缓存策略同 5.1 看板接口），已由 Confluence 视图账号榜直接调用（`useConfluenceAccounts` → `ConfluenceAccountRankCard`），其数据同时由 `CandidateService` 在服务端直接读取（见 5.3.11）。第 4、19 两项均按**生效归属 `effectiveOrgId`** 读时派生（人工认领优先，ADR-0010）。第 3、8、20 三项同属 **GitHub 事件明细派生族**（原子事实 `github-events.json`，见 3.12），三段数字恒等；它们与第 1 项的 `externalDeveloperCount` 一样，在事件文件缺失 / 结构非法时一并返回 `50001`。第 21 项同属 **GitHub Release 派生族**（原子事实 `github-releases.json`，见 3.13），文件缺失 / 结构非法时返回 `50001`。第 22～26 项为**个人模式（ADR-0020/0023）只读端点**：第 22、23、26 项属 GitHub 事件派生族（23、26 与 5.3.3 / 5.3.8 / 5.3.17 同区间口径），第 24 项读 ADR-0021 新增的需求级事实文件（缺失降级「待采集」而非 `50001`）；自然人不存在统一返回 `40403`（`PERSON_NOT_FOUND`）。
 
 ### 5.3 接口详细定义
 
@@ -2021,6 +2022,23 @@ erDiagram
 > ⚠️ **GitHub 认领键是 `githubId`，候选视图按 `login` 键控**：服务读时构建 `githubId → login` 映射（账号档案为主、事件作者兜底）把认领边翻回登录名，两边对不上（档案缺失且事件无该作者）时该认领边**静默不展示**——与 5.3.8 的多认领 WARN 不同，这里是候选视图的最佳努力展示，不影响画像端点的计数口径。
 
 **失败场景**：`50001` —— `persons.json` / `identity-claims.json` / `github-accounts.json` / `confluence-accounts.json` / `github-events.json`（GitHub 侧候选判定）/ `organizations.json`（组织名解析）任一不可读。
+
+#### 5.3.23 `GET /api/person-rank` —— 自然人跨来源排行榜（ADR-0023）
+
+**语义**：个人模式顶部排行榜的数据面（自然人维度，跨 GitHub + Confluence）。返回**全量自然人指标矩阵**，排序与 Top20 截断由前端按所选指标完成（与 5.3.8 组织视角个人榜同形态：契约给矩阵，前端排序切片）。入榜主体**只限自然人**：名下已认领账号的贡献全并求和；**未认领账号的贡献不归属任何自然人、不进榜**；bot 账号事件不计入（人物口径）。多认领账号按认领边首条归集并打 WARN（同 5.3.19 画像口径）。
+
+**请求参数（Query）**：
+
+| 参数 | 类型 | 必填 | 默认 | 说明 |
+| --- | --- | --- | --- | --- |
+| `from` | string (ISO 8601 时刻) | 否 | — | 下界（含）；**只作用于 GitHub 四项**，缺省 ≡ 全量 |
+| `to` | string (ISO 8601 时刻) | 否 | — | 上界（不含）；同上 |
+
+**响应 `data`**：`PersonRankData`：`rank: PersonRankItem[]`（`personId` / `displayName` / `avatarUrl` / `effectiveOrgId` / `orgName` / `github`（四项，不含 `repos`）/ `confluence`（三项恒全历史））、`updatedAt`（各来源文件时间戳的最大值）。服务端默认序：commits 降序 + requirements 降序 + personId 升序（前端按所选指标会重排，服务端序仅保证确定性）。只列「有任一来源贡献」的自然人。
+
+**校验规则**：`from` 晚于 `to` → `40002`。
+
+**失败场景**：`50001` —— `github-events.json`（整文件 fail-fast）/ `github-accounts.json` / `confluence-accounts.json` / `identity-claims.json` / `persons.json` / `organizations.json`（组织名解析）任一不可读。与 5.3.19 同生共死（同一派生装配）；前端按失败卡渲染。
 
 ---
 

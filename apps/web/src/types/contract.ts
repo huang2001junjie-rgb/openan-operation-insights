@@ -516,6 +516,27 @@ export interface PersonCandidatesData {
   confluenceAccounts: PersonAccountCandidateItem[];
 }
 
+/** 自然人排行榜条目（`/person-rank`，ADR-0023）：跨来源指标矩阵，只列有任一来源贡献的自然人 */
+export interface PersonRankItem {
+  personId: string;
+  displayName: string;
+  avatarUrl: string | null;
+  /** 生效归属（= Person.orgId ?? 'unattributed'） */
+  effectiveOrgId: string;
+  orgName: string | null;
+  /** GitHub 四项：跟随 from/to 半开区间（缺省 ≡ 全量口径） */
+  github: Omit<GithubMetrics, 'repos'>;
+  /** Confluence 三项：恒全历史（无时间维度，不受区间影响） */
+  confluence: ConfluenceMetrics;
+}
+
+/** `/person-rank` 响应 data（ADR-0023）：全量候选矩阵，Top20 截断与指标排序由前端完成 */
+export interface PersonRankData {
+  rank: PersonRankItem[];
+  /** 各来源文件时间戳的最大值 */
+  updatedAt: string;
+}
+
 /** 候选池条目（04 §5.3.11）：按 `source` 收窄的判别联合 */
 export type IdentityCandidate =
   | GithubIdentityCandidate

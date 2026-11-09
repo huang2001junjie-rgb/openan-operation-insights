@@ -349,6 +349,31 @@ export interface PersonCandidatesData {
   updatedAt: string;
 }
 
+/**
+ * GET /api/person-rank 出参条目（ADR-0023）：自然人维度的跨来源指标矩阵。
+ * 只列「有任一来源贡献」的自然人；未认领账号的贡献不归属任何自然人、不进榜；
+ * bot 账号事件不计入（与人物口径一致）。排序由前端按所选指标在客户端完成（与组织视角个人榜同形态）。
+ */
+export interface PersonRankItem {
+  personId: string;
+  displayName: string;
+  avatarUrl: string | null;
+  /** 生效归属（= Person.orgId ?? 'unattributed'） */
+  effectiveOrgId: string;
+  orgName: string | null;
+  /** GitHub 四项：名下已认领账号求和，跟随 from/to 半开区间（缺省 ≡ 全量口径） */
+  github: Omit<GithubMetrics, 'repos'>;
+  /** Confluence 三项：名下已认领账号求和，**恒全历史**（无时间维度，不受 from/to 影响） */
+  confluence: ConfluenceMetrics;
+}
+
+/** GET /api/person-rank 出参（ADR-0023）：全量候选矩阵，Top20 截断由前端按所选指标完成 */
+export interface PersonRankData {
+  rank: PersonRankItem[];
+  /** 各来源文件时间戳的最大值 */
+  updatedAt: string;
+}
+
 export interface Contributor {
   contributorId: string;
   githubId: number;

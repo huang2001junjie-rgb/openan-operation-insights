@@ -31,6 +31,8 @@ import {
   PersonGithubEventItem,
   PersonGithubEventsData,
   PersonCandidatesData,
+  PersonRankData,
+  PersonRankItem,
   PersonRepoBreakdownItem,
 } from '../../contract/entities';
 import { JsonRepository } from '../../repositories/json-repository';
@@ -47,6 +49,7 @@ import {
   PersonContributionsQueryDto,
   PersonConfluenceRequirementsQueryDto,
   PersonGithubEventsQueryDto,
+  PersonRankQueryDto,
 } from './dto/person-query.dto';
 
 /** 事件明细默认返回上限（契约默认 limit=500，超限返回 truncated=true） */
@@ -462,6 +465,108 @@ export class PersonInsightService {
       confluenceAccounts,
       updatedAt: eventsFile.updatedAt,
     };
+  }
+
+  /**
+   * GET /api/person-rank（04 §5.3.23，ADR-0023）：自然人跨来源排行榜的指标矩阵。
+   *
+   * - GitHub 四项跟随 from/to（半开区间，缺省 ≡ 全量口径），与画像走**同一派生实现**；
+   *   人物口径排除 bot（`derivation.contributors` 已排）；
+   * - Confluence 三项**恒全历史**（无时间维度，不受 from/to 影响）；
+   * - 未认领账号的贡献不归属任何自然人、不进榜；多认领账号按认领边首条归集
+   *   （与 person-contributions 画像口径一致，WARN 照常输出）；
+   * - 只列「有任一来源贡献」的自然人；指标排序与 Top20 截断由前端完成
+   *   （同组织视角个人榜：契约给全量矩阵，前端按所选指标排序切片）。
+   */
+  async getPersonRank(query: PersonRankQueryDto): Promise<PersonRankData> {
+    const [eventsFile, dossiersFile, claimsFile, personsFile, orgsFile, cfAccountsFile] =
+      await Promise.all([
+        this.events.read(),
+        this.dossiers.read(),
+        this.claims.read(),
+        this.persons.read(),
+        this.organizations.read(),
+        this.confluenceAccounts.read(),
+      ]);
+    const { claims, persons } = { claims: claimsFile.data, persons: personsFile.data };
+
+    const range = toTimeRangeFilter(query.from, query.to);
+    const rangedEvents = filterEventsByRange(eventsFile.data, range);
+    const { contributors, warnings } = deriveGithubFromEvents({
+      events: rangedEvents,
+      accounts: dossiersFile.data,
+      claims,
+      persons,
+    });
+    for (const warning of warnings) this.logger.warn(warning);
+
+    const { views: cfViews, warnings: cfWarnings } = toConfluenceAccountViews(
+      cfAccountsFile.data,
+      claims,
+      persons,
+    );
+    for (const warning of cfWarnings) this.logger.warn(warning);
+
+    const githubByPerson = new Map<string, Omit<GithubMetrics, 'repos'>>();
+    for (const view of contributors) {
+      if (!view.personId) continue;
+      const bucket = githubByPerson.get(view.personId) ?? {
+        pullRequests: 0,
+        commits: 0,
+        issues: 0,
+        linesChanged: 0,
+      };
+      bucket.pullRequests += view.github.pullRequests;
+      bucket.commits += view.github.commits;
+      bucket.issues += view.github.issues;
+      bucket.linesChanged += view.github.linesChanged;
+      githubByPerson.set(view.personId, bucket);
+    }
+
+    const confluenceByPerson = new Map<string, ConfluenceMetrics>();
+    for (const view of cfViews) {
+      if (!view.personId) continue;
+      const bucket = confluenceByPerson.get(view.personId) ?? {
+        requirements: 0,
+        topicShares: 0,
+        edits: 0,
+      };
+      bucket.requirements += view.confluence.requirements;
+      bucket.topicShares += view.confluence.topicShares;
+      bucket.edits += view.confluence.edits;
+      confluenceByPerson.set(view.personId, bucket);
+    }
+
+    const orgNameById = new Map(orgsFile.data.map((org) => [org.orgId, org.name]));
+    const emptyGithub = (): Omit<GithubMetrics, 'repos'> => ({
+      pullRequests: 0,
+      commits: 0,
+      issues: 0,
+      linesChanged: 0,
+    });
+    const emptyConfluence = (): ConfluenceMetrics => ({ requirements: 0, topicShares: 0, edits: 0 });
+
+    const rank: PersonRankItem[] = persons
+      .filter((p) => githubByPerson.has(p.personId) || confluenceByPerson.has(p.personId))
+      .map((p) => ({
+        personId: p.personId,
+        displayName: p.displayName,
+        avatarUrl: p.avatarUrl ?? null,
+        effectiveOrgId: p.orgId ?? ORG_UNATTRIBUTED,
+        orgName: p.orgId ? (orgNameById.get(p.orgId) ?? null) : null,
+        github: githubByPerson.get(p.personId) ?? emptyGithub(),
+        confluence: confluenceByPerson.get(p.personId) ?? emptyConfluence(),
+      }))
+      // 服务端默认序（前端按所选指标会再排一次）：commits 降序 + requirements 降序 + personId 升序，保证确定性
+      .sort(
+        (a, b) =>
+          b.github.commits - a.github.commits ||
+          b.confluence.requirements - a.confluence.requirements ||
+          a.personId.localeCompare(b.personId),
+      );
+
+    const updatedAt = [eventsFile.updatedAt, cfAccountsFile.updatedAt].sort().pop() as string;
+    return { rank, updatedAt };
   }
 }
 

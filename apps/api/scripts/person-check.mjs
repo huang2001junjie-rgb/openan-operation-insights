@@ -12,7 +12,9 @@
  * ③ 多认领 many-to-many（画像取首条认领边，候选池全列）；④ 组织兜底
  * （person.orgId 为空 → unattributed/account）；⑤ 事件明细排序/截断/双键
  * （login + githubId）/URL 读时派生；⑥ 需求级事实明细与缺失文件「待采集」降级；
- * ⑦ 候选池只列有贡献实体、bot 徽标。需求事实**写入侧**的去重由
+ * ⑦ 候选池只列有贡献实体、bot 徽标；⑧ 自然人排行榜（ADR-0023）：
+ * 跨来源矩阵 ≡ 画像口径、GitHub 跟随区间、Confluence 恒全历史、
+ * bot / 未认领 / 零贡献不进榜。需求事实**写入侧**的去重由
  * collect:wiki:check 的 ADR-0021 段负责（同行同账号去重 / 按账号恒等）。
  */
 import { existsSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
@@ -409,6 +411,44 @@ async function scenarioCandidates() {
   check('Confluence 账号候选 3 条，认领关系正确', data.confluenceAccounts.length === 3 && data.confluenceAccounts.find((a) => a.accountKey === 'acc-zw').persons[0].personId === 'zhang-wei', data.confluenceAccounts.map((a) => a.accountKey).join(','));
 }
 
+// ── 场景 8：自然人排行榜端点（ADR-0023）──────────────────────────────
+async function scenarioRank() {
+  console.log('\n[8] person-rank：跨来源矩阵 / 区间跟随 / 恒全历史 Confluence / 排除 bot 与未认领');
+  const svc = makeService(makeDataDir());
+
+  const full = await svc.getPersonRank({});
+  check('只列有贡献的自然人：3 人（solo-chen / dep-bot / unclaimed-x 均不进榜）', full.rank.length === 3 && full.rank.every((r) => ['zhang-wei', 'li-na', 'wang-fang'].includes(r.personId)), full.rank.map((r) => r.personId).join(','));
+  check('服务端默认序 commits 降序（13 / 4 / 0）', full.rank.map((r) => r.github.commits).join(',') === '13,4,0', full.rank.map((r) => `${r.personId}:${r.github.commits}`).join(' '));
+  check('updatedAt 取各来源文件时间戳最大值', full.updatedAt === '2026-09-30T00:00:00.000Z', String(full.updatedAt));
+
+  const zw = full.rank[0];
+  check(
+    'zhang-wei 条目：GitHub 四项 ≡ 画像（13/5/1/230）+ Confluence（2/1/0）+ 生效归属',
+    zw.github.commits === 13 && zw.github.pullRequests === 5 && zw.github.issues === 1 && zw.github.linesChanged === 230 &&
+      zw.confluence.requirements === 2 && zw.confluence.topicShares === 1 && zw.confluence.edits === 0 &&
+      zw.effectiveOrgId === 'huawei' && zw.orgName === 'Huawei' && zw.avatarUrl === 'https://example.com/zw.png',
+    JSON.stringify({ gh: zw.github, cf: zw.confluence, org: zw.effectiveOrgId }),
+  );
+
+  const ln = full.rank[1];
+  check('li-na 条目：orgId 为空 → effectiveOrgId=unattributed、orgName=null', ln.effectiveOrgId === 'unattributed' && ln.orgName === null, `${ln.effectiveOrgId}/${ln.orgName}`);
+  check('li-na 条目：GitHub ≡ dev-gamma（4/1/1/80），Confluence ≡ acc-lina（2/0/3）', ln.github.commits === 4 && ln.github.pullRequests === 1 && ln.github.issues === 1 && ln.github.linesChanged === 80 && ln.confluence.requirements === 2 && ln.confluence.edits === 3, JSON.stringify({ gh: ln.github, cf: ln.confluence }));
+
+  const wf = full.rank[2];
+  check('wang-fang 条目：Confluence-only，GitHub 四项恒 0', wf.github.commits === 0 && wf.github.pullRequests === 0 && wf.github.issues === 0 && wf.github.linesChanged === 0 && wf.confluence.requirements === 1 && wf.confluence.topicShares === 2 && wf.confluence.edits === 1, JSON.stringify({ gh: wf.github, cf: wf.confluence }));
+
+  const july = await svc.getPersonRank({ from: '2026-07-01T00:00:00.000Z', to: '2026-08-01T00:00:00.000Z' });
+  const zwJuly = july.rank.find((r) => r.personId === 'zhang-wei');
+  check('GitHub 指标跟随区间：zhang-wei 7 月 commits 10 / PR 4 / Issue 1 / 行 170', zwJuly.github.commits === 10 && zwJuly.github.pullRequests === 4 && zwJuly.github.issues === 1 && zwJuly.github.linesChanged === 170, JSON.stringify(zwJuly.github));
+  const lnJuly = july.rank.find((r) => r.personId === 'li-na');
+  check('Confluence 指标恒全历史：li-na requirements 仍 2（不受区间影响）', lnJuly.confluence.requirements === 2 && lnJuly.confluence.edits === 3, JSON.stringify(lnJuly.confluence));
+
+  const inverted = new dtos.PersonRankQueryDto();
+  inverted.from = '2026-08-01T00:00:00Z';
+  inverted.to = '2026-07-01T00:00:00Z';
+  check('from > to → 40002（DTO assertRange）', codeOf(() => inverted.assertRange()) === CODE.INVALID_DATE_RANGE, String(codeOf(() => inverted.assertRange())));
+}
+
 // ── 运行 ──────────────────────────────────────────────────────────────
 const startedAt = Date.now();
 await scenarioContributions();
@@ -418,6 +458,7 @@ await scenarioOrgFallback();
 await scenarioGithubEvents();
 await scenarioConfluenceRequirements();
 await scenarioCandidates();
+await scenarioRank();
 
 for (const dir of tempDirs) {
   rmSync(dir, { recursive: true, force: true });

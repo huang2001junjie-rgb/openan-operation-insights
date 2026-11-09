@@ -52,10 +52,11 @@ flowchart LR
 | A7 | Confluence 账号级明细 | 账号 × 三个维度（需求 / 议题分享 / 编辑）的明细，供 Confluence 视图个人区块与候选池取数。⚠️ **恒为全量口径**（同 A3）：`confluence-accounts.json`（v4，23 账号）落的是账号级**累计计数**，无日期字段，故 Confluence 个人榜是「全历史累计」而非「当前区间」（前端榜卡文案已注明）。⚠️ 与 A2（GitHub 个人榜，区间**生效**、区间内无事件者整行不出参）口径**不同**，两者不可直接横向比数 | ✅ | 外部 API（同 A3，落后 `confluence-accounts.json`） |
 | A8 | 活跃来源切换 | 顶部切换 GitHub / Confluence 两套口径，状态写入 URL `?source=` | ➖ | 派生（前端） |
 | A9 | 仓库维度贡献 | 以**仓库**为维度并列展示 GitHub 贡献（已合并 PR / PR 内提交 / Issue / 代码量 + **参与人数** + **参与组织数**），与 A1（组织）、A2（个人）**同源于事件明细**，三段数字恒等可互核；端点 `GET /api/repo-contributions`（04 §5.3.17），刻意不接受 `repoIds` / `orgIds`（行指标不随筛选变化，前端客户端过滤）。⚠️ **必须跟随 A6 区间**（ADR-0018 决策 6）：只让两段切片会让同一页面上两个不同区间的合计互不相等；区间收紧后行数变少，前端把已勾选但区间内无活动的仓库**保留为候选**并标注「区间内无活动」 | ✅ | 派生（P9 事件明细 + P2 档案 + P6 认领边 + P5 自然人；区间入 query key） |
-| A10 | 个人模式 · 自然人统一画像 | 视角切换为「个人」后的画像卡：一个自然人的 GitHub 四项聚合 + 仓库 **`repoIds` 并集**（非求和，ADR-0020 决策 2）+ 仓库分解 + Confluence 三项（恒全历史）+ 名下账号逐个分解（含 bot 徽标、生效归属）。⚠️ 全部数字**服务端读时派生**（`/api/person-contributions`，04 §5.3.19），前端只展示；`from` / `to` 接受但**不切片**（区间只作用于 A11，避免同页两套口径）。未认领 / 多认领账号不在此卡（走 A13 → A11 / A12） | ✅ | 派生（P9 + P2 + **P10** + P6 + P5 + P1） |
+| A10 | 个人模式 · 自然人统一画像 | 视角切换为「个人」后的画像卡：一个自然人的 GitHub 四项聚合 + 仓库 **`repoIds` 并集**（非求和，ADR-0020 决策 2）+ 仓库分解 + Confluence 三项（恒全历史）+ 名下账号逐个分解（含 bot 徽标、生效归属）。⚠️ 全部数字**服务端读时派生**（`/api/person-contributions`，04 §5.3.19），前端只展示；`from` / `to` **切片 GitHub 段**（同 A6 谓词，person-check 场景 2 断言），Confluence 段恒全历史不受区间影响。未认领 / 多认领账号不在此卡（走 A13 → A11 / A12） | ✅ | 派生（P9 + P2 + **P10** + P6 + P5 + P1） |
 | A11 | 个人模式 · GitHub 事件明细 | 自然人的**名下账号（many-to-many 全并）事件并集**或单账号事件流，半开区间 `[from, to)` 读时切片（A6 同谓词），`timestamp` 倒序 + `limit` 截断 + `truncated` 显式标记；`url` 读时派生深链（`…/pull/{n}` / `…/issues/{n}`）。自然人不存在 → `40403`（`PERSON_NOT_FOUND`） | ✅ | 派生（P9 + P2 + P6 + P5） |
 | A12 | 个人模式 · Confluence 需求事实 | 需求行级事实明细（谁在哪页哪行被 @ 为联系人），**恒全历史**（需求行无内在日期，ADR-0021 决策 3）；`release` 解析不到显式「—」不 guess；页面 URL 不采不落，由读时按 `confluence.baseUrl + pageId` 拼；**文件缺失（首次 `collect:wiki` 前）不是错误**：降级空数组 + `updatedAt=null`，前端「待采集」空态 | ✅ | 派生（**P10** + Confluence 账号档案 + P6 + P5） |
-| A13 | 个人模式 · 候选池与视角切换 | 顶部「组织视角 / 个人视角」Segmented（URL `?mode=person` 可深链）；候选池 = 有任一来源贡献的自然人 + **全部**来源账号（含未认领 / 多认领 / bot，认领 many-to-many 全列）；候选集与区间无关。⚠️ GitHub 认领键为 `githubId`、候选按 `login` 键控，服务读时建 `githubId→login` 映射（档案为主、事件作者兜底） | ✅ | 派生（P5 + P6 + P2 + Confluence 账号档案 + P9） |
+| A13 | 个人模式 · 候选池与视角切换 | 顶部「组织视角 / 个人视角」Segmented（URL `?mode=person` 可深链）；候选池 = 有任一来源贡献的自然人 + **全部**来源账号（含未认领 / 多认领 / bot，认领 many-to-many 全列）；候选集与区间无关。前端选择器为**可搜索 combobox**（ADR-0023，纯前端子串过滤）。⚠️ GitHub 认领键为 `githubId`、候选按 `login` 键控，服务读时建 `githubId→login` 映射（档案为主、事件作者兜底） | ✅ | 派生（P5 + P6 + P2 + Confluence 账号档案 + P9） |
+| A14 | 个人模式 · 自然人排行榜 | 个人面板排行榜卡（Top20）：**自然人维度**跨来源（GitHub 四项 + Confluence 三项）指标矩阵，单榜 + 指标 Segmented 排序；**只列自然人**（未认领账号与 bot 不进榜），数字与 A10 画像同派生装配恒一致。GitHub 四项**跟随 A6 区间**，Confluence 三项恒全历史（卡脚按所选指标注明口径）。契约给全量矩阵，排序与 Top20 截断由前端完成（同 A2 形态）；点击条目 = 选中该自然人（写入 URL `?person=`） | ✅ | 派生（P9 + P2 + A7 + P6 + P5 + P1，同 A10 装配） |
 
 ### 1.3 社区参展 `/summits`
 
@@ -246,7 +247,7 @@ flowchart LR
 - 状态：✅ 已实现（ADR-0020）。视角：活跃度页顶部「组织视角 / 个人视角」切换（URL `?mode=person`，replace 语义）后进个人面板，选择自然人后展示。来源：`data/github-events.json`（P9）+ `data/github-accounts.json`（P2，只取展示与归属字段）+ `data/confluence-accounts.json`（A7 账号级）+ `identity-claims.json`（P6 认领边）+ `persons.json`（P5）+ `organizations.json`（P1，解析组织名）；接口 `GET /api/person-contributions`（04 §5.3.19），`PersonInsightService` **读时派生**。
 - 口径：GitHub 四项（`pullRequests` / `commits` / `issues` / `linesChanged`）= 名下账号（认领边 many-to-many **全并**）求和，**含 bot**（bot 账号条目以 `isBot` 标注）；`github.repos` = 名下账号 `repoIds` 的**并集大小**（ADR-0020 决策 2——同一仓库多人协作不重复计；并集恒等 `metrics.repos ≡ repoIds.length`）；`github.repoBreakdown` 按仓库拆分、按 `commits` 降序，**合计恒等于** `metrics` 四项。Confluence 三项 = 名下账号求和，**恒全历史**（同 A3 口径）。求和恒等：`accounts` 中各来源条目之和 ≡ 对应 `metrics`（`repos` 除外）。
 - 归属：`effectiveOrgId = person.orgId ?? 'unattributed'`（读时派生）；`orgSource: 'person' | 'account'`——档案未填组织时按名下账号生效归属**回落**。组织名为 `null`（未归属伪组织）时前端显示「未归属」。
-- ⚠️ **区间口径**：`from` / `to` 接受但**不切片任何字段**（ADR-0020 决策 6）——Confluence 无时间维度、GitHub 画像恒全历史；面板内的时间区间**只作用于 A11 事件明细**，避免同一页面出现两套区间口径。前端画像卡不设区间控件文案误导，区间控件集中于明细卡上方。
+- ⚠️ **区间口径**：`from` / `to` 接受并**切片 GitHub 段**（与 A6 同一谓词 `filterEventsByRange`，person-check 场景 2 断言：半开 `[from, to)`，缺省 ≡ 全量）；Confluence 段**恒全历史**（无时间维度），画像卡 Confluence 区打「全历史」角标。
 - ⚠️ **认领即时生效**：`JsonRepository` 按 mtime 失效缓存，认领 / 解除 / 改 `Person.orgId` 后下一请求即生效（与 5.3.8 同）；前端身份写操作统一失效 `['person']` query key。
 - 失败语义：`personId` 不存在 → `40403`（`PERSON_NOT_FOUND`，前端按失败卡渲染）；底层文件缺失 / 结构非法 → `50001`（首次 `collect:github:full` 前 GitHub 段必然 50001）。
 - 未实现需补：① 画像的 Confluence 侧仍是账号级累计计数（A7 口径），需求级事实（P10）只在 A12 明细层——若未来要把「需求数」换成事实层重算，须另立 ADR 并处理与 A3 的口径分叉；② 多认领账号的量在每个自然人下**全额计入**（不做分数拆分），端到端无跨人物去重——若运营需要「人头口径」，需另立 ADR。
@@ -265,9 +266,17 @@ flowchart LR
 
 **A13 个人模式 · 候选池与视角切换**
 - 状态：✅ 已实现（ADR-2020 → ADR-0020）。来源：`persons.json`（P5）+ `identity-claims.json`（P6）+ `github-accounts.json`（P2）+ Confluence 账号档案 + `github-events.json`（P9，GitHub 侧「有贡献」判定）；接口 `GET /api/person-candidates`（04 §5.3.22）。
-- 口径：自然人候选 = **有任一来源贡献**者（GitHub 侧按全历史判定，带 `github` / `confluence` 布尔标记）；账号候选 = **全部**来源账号（含未认领 / 多认领 / bot，认领关系 many-to-many **全列**为 `{personId, displayName}[]`）。候选集与区间无关。前端选择器用原生 `<select>` optgroup 分组（自然人 / GitHub 账号 / Confluence 账号），选中态编码进 URL（`?mode=person&person=` 或 `&account=&acctSrc=`），可深链分享；返回组织视角时清理个人参数。
+- 口径：自然人候选 = **有任一来源贡献**者（GitHub 侧按全历史判定，带 `github` / `confluence` 布尔标记）；账号候选 = **全部**来源账号（含未认领 / 多认领 / bot，认领关系 many-to-many **全列**为 `{personId, displayName}[]`）。候选集与区间无关。前端选择器为**可搜索 combobox**（ADR-0023，纯前端子串过滤，键盘可达），分组不变（自然人 / GitHub 账号 / Confluence 账号），选中态编码进 URL（`?mode=person&person=` 或 `&account=&acctSrc=`），可深链分享；返回组织视角时清理个人参数。
 - ⚠️ **GitHub 认领键是 `githubId`、候选视图按 `login` 键控**：服务读时构建 `githubId → login` 映射（账号档案为主、事件作者兜底）把认领边翻回登录名；两边都对不上（档案缺失且事件无该作者）时该认领边**静默不展示**——候选视图是最佳努力展示，不影响画像端点计数口径。
 - 失败语义：`50001`（P5 / P6 / P2 / Confluence 账号档案 / P9 / P1 任一不可读）。
+
+**A14 个人模式 · 自然人排行榜矩阵**
+- 状态：✅ 已实现（ADR-0023）。视角：个人面板排行榜卡（`PersonRankCard`），位于选择器卡与画像卡之间，未选择任何实体时亦常驻展示；点击条目 = 选中该自然人（写入 URL `?person=`，与选择器联动高亮）。来源：与 A10 **同一份派生装配**（P9 + P2 + A7 + P6 + P5 + P1）；接口 `GET /api/person-rank`（04 §5.3.23），`PersonInsightService` **读时派生**，不落盘。
+- 口径：**只列自然人**（有任一来源贡献者）——名下已认领账号的贡献全并求和，矩阵数字与 A10 画像**结构一致**（同派生装配，person-check 断言恒等）；**未认领账号的贡献不归属任何自然人、不进榜**；**bot 事件不计入**（人物口径，`derivation.contributors` 已排）。多认领账号按认领边**首条**归集并打 WARN（同 A10 规则）。
+- 时间口径分叉（ADR-0018「写在脸上」）：`github` 四项跟随 `from` / `to` 半开区间（缺省 ≡ 全量，与 A10 画像同一谓词）；`confluence` 三项**恒全历史**（无时间维度）——前端按所选指标切换时卡脚文案显式注明当前指标口径。
+- 出参形状：全量自然人指标矩阵（不截断）；**Top20 截断与指标排序由前端完成**（与 5.3.8 组织视角个人榜同形态：契约给矩阵、前端排序切片——不同指标下 Top20 成员不同，服务端截断会丢条目）。服务端默认序 commits 降序 + requirements 降序 + personId 升序，保证确定性。
+- 失败语义：`from > to` → `40002`；`50001` —— 与 A10 同生共死（同一派生装配依赖：P9 / P2 / A7 / P6 / P5 / P1 任一不可读）。
+- 未实现需补：自然人量级上千时可考虑契约加 `metric` 参数改服务端排序截断（本 ADR 决策 1 表单形态不变，仅通道优化）。
 
 ### 2.3 社区参展 `/summits`
 

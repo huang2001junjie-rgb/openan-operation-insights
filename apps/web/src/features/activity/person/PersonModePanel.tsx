@@ -10,12 +10,14 @@ import {
   usePersonConfluenceRequirements,
   usePersonContributions,
   usePersonGithubEvents,
+  usePersonRank,
 } from '@/hooks/usePerson';
 import type { Organization } from '@/types/contract';
 import { PersonConfluenceRequirementsCard } from './PersonConfluenceRequirementsCard';
 import { PersonEntityPicker, selectionOf, type PersonSelection } from './PersonEntityPicker';
 import { PersonGithubEventsCard } from './PersonGithubEventsCard';
 import { PersonProfileCard } from './PersonProfileCard';
+import { PersonRankCard } from './PersonRankCard';
 
 const MS_PER_DAY = 86_400_000;
 
@@ -61,6 +63,7 @@ export function PersonModePanel({ organizations = [] }: { organizations?: Organi
   const accountSource = selection?.kind === 'account' ? selection.source : null;
 
   const candidatesQuery = usePersonCandidates();
+  const rankQuery = usePersonRank({ from: fromIso, to: toIso });
   const contributionsQuery = usePersonContributions(
     { personId, from: fromIso, to: toIso },
     selection?.kind === 'person',
@@ -87,16 +90,16 @@ export function PersonModePanel({ organizations = [] }: { organizations?: Organi
     selection?.kind === 'person' || accountSource === 'confluence',
   );
 
-  const applySelection = (next: PersonSelection) => {
+  const applySelection = (next: PersonSelection | null) => {
     setSearchParams((prev) => {
       const params = new URLSearchParams(prev);
       params.set('mode', 'person');
       params.delete('person');
       params.delete('account');
       params.delete('acctSrc');
-      if (next.kind === 'person') {
+      if (next?.kind === 'person') {
         params.set('person', next.personId);
-      } else {
+      } else if (next?.kind === 'account') {
         params.set('account', next.accountKey);
         params.set('acctSrc', next.source);
       }
@@ -171,6 +174,16 @@ export function PersonModePanel({ organizations = [] }: { organizations?: Organi
           口径：区间沿用半开 [from, to)，但仅作用于 GitHub 事件明细；画像是全历史累计，Confluence 事实恒全历史（无可切片时间维度）。
         </p>
       </Card>
+
+      <PersonRankCard
+        data={rankQuery.data}
+        isLoading={rankQuery.isLoading}
+        isError={rankQuery.isError}
+        error={rankQuery.error}
+        onRetry={() => void rankQuery.refetch()}
+        selectedPersonId={selection?.kind === 'person' ? selection.personId : null}
+        onSelect={(personId) => applySelection({ kind: 'person', personId })}
+      />
 
       {!selection ? (
         <Card className="reveal">

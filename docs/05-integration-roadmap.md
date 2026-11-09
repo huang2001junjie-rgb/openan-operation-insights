@@ -412,10 +412,10 @@ npm run build -w @openan/api
 npm run collect:github:check -w @openan/api # GitHub，期望输出：76/76 通过
 npm run collect:wiki:check -w @openan/api   # Confluence，期望输出：全部通过（91 项，含需求级事实）
 npm run identity:check -w @openan/api       # 身份 / 认领 / 生效归属 / 区间口径，期望输出：68/68 通过
-npm run person:check -w @openan/api         # 个人模式端点，期望输出：全部通过（66 项）
+npm run person:check -w @openan/api         # 个人模式端点，期望输出：全部通过（76 项）
 ```
 
-> ⚠️ 期望数字随断言增删而变（ADR-0017 落地后 GitHub 由 46 → 50、身份由 38 → 50；仓库维度 / 事件明细落地后 GitHub 50 → 63、补 Bot 作者与校验器断言后 63 → 70、身份 50 → 58；**ADR-0018 区间口径落地后 GitHub 70 → `76`（新增场景 [8] 缺时间戳整条拒绝）、身份 58 → `68`（新增场景 [7] 区间口径）**；Confluence 仍 73；**ADR-0021 需求级事实落地后 Confluence 73 → `91`（新增场景：需求行事实 / 幂等折叠 / 恒等自检 / 排序 / release 解析），并新增 `person:check` 个人模式校验（`66` 项）**）。数字对不上时先看脚本尾部的 FAIL 行，别只改文档。
+> ⚠️ 期望数字随断言增删而变（ADR-0017 落地后 GitHub 由 46 → 50、身份由 38 → 50；仓库维度 / 事件明细落地后 GitHub 50 → 63、补 Bot 作者与校验器断言后 63 → 70、身份 50 → 58；**ADR-0018 区间口径落地后 GitHub 70 → `76`（新增场景 [8] 缺时间戳整条拒绝）、身份 58 → `68`（新增场景 [7] 区间口径）**；Confluence 仍 73；**ADR-0021 需求级事实落地后 Confluence 73 → `91`（新增场景：需求行事实 / 幂等折叠 / 恒等自检 / 排序 / release 解析），并新增 `person:check` 个人模式校验（`66` 项）；**ADR-0023 排行榜落地后 person:check 66 → `76`（新增场景 [8] 自然人排行榜）**）。数字对不上时先看脚本尾部的 FAIL 行，别只改文档。
 
 - 合成种子刻意与仓库 `data/` 解耦：真实 `data/` 会随每次线上采集而变化，若直接作为校验输入，断言将随数据漂移而失效；脚本结尾会逐字节比对，确认真实 `data/` 与种子均未被改动。⚠️ 种子的 `schemaVersion` **必须与 `repositories.module.ts` 的期望值同步**（现 `home.json`、`github-accounts.json` 与 **`github-events.json`（ADR-0018 起为 2）** 均为 **2**）：不同步**不会让断言变红**，只在启动自检日志里留 WARN「数据结构版本不兼容」，属静默劣化。
 - 固定记录中的 `commitEmail`（PR 首提交作者邮箱）与 `author.email`（账户公开资料邮箱）**仅用于内存归属判定**，脚本会断言其未出现在任何落盘文件中。
@@ -439,14 +439,15 @@ npm run person:check -w @openan/api         # 个人模式端点，期望输出�
 - 空值兜底：无页命中口径 / 全部纪要页无 `Agenda` 段 / 有 `Agenda` 段却 0 个议题分享人时以非 0 退出、保留既有 `confluence-organizations.json`、状态标记 `failed`；
 - 未配置 `CONFLUENCE_SPACES` 时快速失败；脚本结尾比对哈希，确认仓库真实 `data/` 未被触碰。
 
-**个人模式自检**（`scripts/person-check.mjs`，`npm run person:check`，**66 项断言**，ADR-0020/0021）：以合成种子（多认领 / org 兜底 / bot / 半开边界 / 双键账号）跑 dist + 临时 DATA_DIR，覆盖：
+**个人模式自检**（`scripts/person-check.mjs`，`npm run person:check`，**76 项断言**，ADR-0020/0021/0023）：以合成种子（多认领 / org 兜底 / bot / 半开边界 / 双键账号）跑 dist + 临时 DATA_DIR，覆盖：
 
 - **画像恒等式**：人物级四项 ≡ 名下账号求和、`repos` = `repoIds` 并集大小、仓库分解合计 ≡ 指标四项、Confluence 三项求和；
 - **半开边界**：`from` 含 / `to` 不含的事件切片、`from > to` 拒 `40002`、自然人不存在 `40403`；
 - **多认领**：认领边 many-to-many 全并（量在每个自然人下全额计入）、`personId` / `account` 二选一违例 `40001`、login / githubId 双键命中；
 - **归属口径**：`orgSource: 'person' | 'account'`、未归属伪组织 `orgName=null`、生效归属回落；
 - **明细**：事件 `url` 读时派生、截断 + `truncated`、需求事实 `release=null` 显式给出、baseUrl 未配置时 `url` 空串；
-- **降级**：`confluence-requirements.json` 缺失 → 空数组 + `updatedAt=null`（待采集，非 500）；候选池含未认领 / 多认领账号、GitHub 认领 `githubId→login` 读时映射。
+- **降级**：`confluence-requirements.json` 缺失 → 空数组 + `updatedAt=null`（待采集，非 500）；候选池含未认领 / 多认领账号、GitHub 认领 `githubId→login` 读时映射；
+- **自然人排行榜**（场景 [8]，ADR-0023）：`/api/person-rank` 返回全量自然人矩阵、GitHub 指标跟随 from/to 切片、Confluence 指标恒全历史、入榜只限自然人且排除 bot、未认领账号不进榜、默认序 commits 降序 + requirements 降序 + personId 升序。
 
 ---
 

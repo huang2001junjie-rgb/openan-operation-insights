@@ -4,12 +4,14 @@ import {
   PersonConfluenceRequirementsData,
   PersonContributionsData,
   PersonGithubEventsData,
+  PersonRankData,
 } from '../../contract/entities';
 import { PersonInsightService } from './person-insight.service';
 import {
   PersonConfluenceRequirementsQueryDto,
   PersonContributionsQueryDto,
   PersonGithubEventsQueryDto,
+  PersonRankQueryDto,
 } from './dto/person-query.dto';
 
 /**
@@ -51,5 +53,12 @@ export class PersonController {
   @Get('person-candidates')
   getPersonCandidates(): Promise<PersonCandidatesData> {
     return this.personService.getPersonCandidates();
+  }
+
+  /** GET /api/person-rank —— 自然人跨来源排行榜矩阵（04 §5.3.23，ADR-0023；GitHub 跟随区间，Confluence 恒全历史） */
+  @Get('person-rank')
+  getPersonRank(@Query() query: PersonRankQueryDto): Promise<PersonRankData> {
+    query.assertRange();
+    return this.personService.getPersonRank(query);
   }
 }

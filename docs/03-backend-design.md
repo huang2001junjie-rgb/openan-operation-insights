@@ -53,7 +53,7 @@ flowchart TB
 | `OrganizationModule` | `OrganizationController` | `OrganizationService` | `ORGANIZATION_PORT`、`CONTRIBUTION_PORT`、`CONTRIBUTOR_CONTRIBUTION_PORT`、`WIKI_PORT`、`CONFLUENCE_ACCOUNT_PORT` | 组织档案与筛选；`scope=contributing` 需同时取 GitHub 组织级 + 账号级 top3 + Confluence 两维度 |
 | `ActivityModule` | `ActivityController` | `ActivityService` | `CONTRIBUTION_PORT`、`CONTRIBUTOR_CONTRIBUTION_PORT`、`REPO_CONTRIBUTION_PORT`、`WIKI_PORT`、`CONFLUENCE_ACCOUNT_PORT` | 贡献明细、成果洞察、贡献聚合、**仓库维度**；通用排序 / `limit` 在此层（`repo-contributions` 除外，见 4.1） |
 | `IdentityModule` | `IdentityController` 等 | `PersonService` / `CandidateService` / `OrgRosterService` / `IdentityAuditService` | —（**直接注入仓储**，不经端口） | 身份控制台：自然人 / 认领边 / 候选人 / 花名册 / 审计 |
-| `PersonModule` | `PersonController` | `PersonInsightService` | —（**直接注入仓储**，不经端口，同 IdentityModule 先例） | 个人模式（ADR-0020）：统一画像 / GitHub 事件明细 / Confluence 需求明细 / 候选池，**全部读时派生**（04 §5.3.19～22） |
+| `PersonModule` | `PersonController` | `PersonInsightService` | —（**直接注入仓储**，不经端口，同 IdentityModule 先例） | 个人模式（ADR-0020/0023）：统一画像 / GitHub 事件明细 / Confluence 需求明细 / 候选池 / **自然人排行榜矩阵**，**全部读时派生**（04 §5.3.19～23） |
 | `SummitModule` | `SummitController` | `SummitService` | `SUMMIT_PORT` | 峰会列表、时间线、详情 |
 | `MeetingModule` | `MeetingController` | `MeetingService` | `MEETING_ATTENDANCE_PORT` | 例会参会矩阵（**纯透传**，无口径计算） |
 | `ProvidersModule` | — | — | — | 集中声明所有端口 Token → 适配器类的绑定；当前**九个**端口**恒为 JSON 实现**，采集不经此切换（见 2.3 节） |
@@ -732,7 +732,7 @@ sequenceDiagram
 | 例会矩阵透传 | 单元测试 | `attendance.length !== columns.length` 时抛 `DATA_CORRUPTED`；返回结果保持原序、不被加工 |
 | Controller | e2e 测试（`supertest`） | 参数校验拒绝未知字段、错误码正确、响应信封结构 |
 | 契约一致性 | 类型级校验 | Service 返回类型与 04 文档契约字段逐项对齐（Code Review 清单） |
-| **离线自检脚本**（`apps/api/scripts/`，无需网络 / 无需 token；先 `npm run build -w @openan/api`） | `npm run collect:github:check -w @openan/api`（`collector-check.mjs`，**76** 断言）、`identity:check`（`identity-check.mjs`，**68**）、`collect:wiki:check`（**91**，含 ADR-0021 需求级事实）、`person:check`（`person-check.mjs`，**66**，ADR-0020/0021 个人模式端点） | 以 `GITHUB_FIXTURE` 跑通采集 → 落盘 → 读路径全链路；⭐ 关键约束是**写读一致性**：脚本直接 `import` 编译产物 `dist/repositories/validators.js` 的 `isGithubContributionEventArray` 校验**落盘结果**（而不是只查字段形状），否则「采集侧写出、读侧拒收」这类缺陷会静默通过——场景 **[7] Bot / 无作者** 即为此而加（临时 fixture + **负向对照**），场景 **[8] 缺时间戳整条拒绝**（ADR-0018）同为此类：另造三条记录的 fixture（有 ts / `null` / 空串），断言只落 1 条事件、聚合只吃 timed、游标 `untimedEvents === 2` 且 `recordCount === 3`、`WARN` 含累计数与样例。⚠️ 脚本内的 **D1 恒等式比对只在全量口径下成立**（基线快照 `github-organizations.json` 不带区间）；区间口径下的恒等式归 `identity-check` 场景 **[7]** |
+| **离线自检脚本**（`apps/api/scripts/`，无需网络 / 无需 token；先 `npm run build -w @openan/api`） | `npm run collect:github:check -w @openan/api`（`collector-check.mjs`，**76** 断言）、`identity:check`（`identity-check.mjs`，**68**）、`collect:wiki:check`（**91**，含 ADR-0021 需求级事实）、`person:check`（`person-check.mjs`，**76**，ADR-0020/0021/0023 个人模式端点，场景 8 为自然人排行榜） | 以 `GITHUB_FIXTURE` 跑通采集 → 落盘 → 读路径全链路；⭐ 关键约束是**写读一致性**：脚本直接 `import` 编译产物 `dist/repositories/validators.js` 的 `isGithubContributionEventArray` 校验**落盘结果**（而不是只查字段形状），否则「采集侧写出、读侧拒收」这类缺陷会静默通过——场景 **[7] Bot / 无作者** 即为此而加（临时 fixture + **负向对照**），场景 **[8] 缺时间戳整条拒绝**（ADR-0018）同为此类：另造三条记录的 fixture（有 ts / `null` / 空串），断言只落 1 条事件、聚合只吃 timed、游标 `untimedEvents === 2` 且 `recordCount === 3`、`WARN` 含累计数与样例。⚠️ 脚本内的 **D1 恒等式比对只在全量口径下成立**（基线快照 `github-organizations.json` 不带区间）；区间口径下的恒等式归 `identity-check` 场景 **[7]** |
 
 **测试替身约定**：`InMemoryContributionProvider` 等内存实现放在 `test/` 下，**不得**进入 `providers/` 目录，避免与生产适配器混淆。
 
