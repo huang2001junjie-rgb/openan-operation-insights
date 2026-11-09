@@ -120,45 +120,37 @@ export function PersonProfileCard({
         >
           {data ? (
             <div className="space-y-6">
-              <div className="flex flex-wrap items-center gap-4">
-                <Avatar
-                  src={data.person.avatarUrl ?? undefined}
-                  name={data.person.displayName}
-                  size="md"
-                />
-                <div className="min-w-0">
-                  <div className="flex flex-wrap items-center gap-2">
-                    {/* v1.34 运营反馈：画像人名放大很多（原 text-lg 18px，现 32px） */}
-                    <span className="text-[2rem] font-bold leading-tight tracking-tight text-slate-50">
-                      {data.person.displayName}
-                    </span>
-                    {/* v1.35 运营反馈：人名右侧展示归属组织 logo；未归属（orgName 为空）不显示 */}
-                    {data.orgName ? (
-                      (() => {
-                        const logoUrl = organizations.find(
-                          (org) => org.orgId === data.effectiveOrgId,
-                        )?.logoUrl;
-                        return logoUrl ? (
-                          <img
-                            src={logoUrl}
-                            alt={`${data.orgName} logo`}
-                            className="h-8 max-w-[8rem] object-contain"
-                            onError={(event) => {
-                              event.currentTarget.style.display = 'none';
-                            }}
-                          />
-                        ) : null;
-                      })()
-                    ) : null}
+              {/* 运营反馈：归属组织只展示 logo（不显示文字），置于头像与姓名之上；未归属（orgName 为空）不显示 */}
+              {data.orgName
+                ? (() => {
+                    const logoUrl = organizations.find(
+                      (org) => org.orgId === data.effectiveOrgId,
+                    )?.logoUrl;
+                    return logoUrl ? (
+                      <img
+                        src={logoUrl}
+                        alt={`${data.orgName} logo`}
+                        title={data.orgName}
+                        className="h-10 max-w-[10rem] object-contain"
+                        onError={(event) => {
+                          event.currentTarget.style.display = 'none';
+                        }}
+                      />
+                    ) : null;
+                  })()
+                : null}
+              {/* 运营反馈：姓名左侧不展示头像（头像已在排行榜/账号分解中带出） */}
+              <div className="min-w-0">
+                <div className="flex flex-wrap items-center gap-2">
+                  {/* v1.34 运营反馈：画像人名放大很多（原 text-lg 18px，现 32px） */}
+                  <span className="text-[2rem] font-bold leading-tight tracking-tight text-slate-50">
+                    {data.person.displayName}
+                  </span>
+                  {data.orgName ? null : (
                     <span className="rounded-full border border-ink-950/10 bg-ink-950/[0.04] px-2.5 py-0.5 text-xs text-slate-300">
-                      {data.orgName ?? '未归属'}
+                      未归属
                     </span>
-                  </div>
-                  <p className="text-xs text-slate-400">
-                    {data.orgSource === 'person'
-                      ? '组织取自人物档案'
-                      : '档案未填组织，按名下账号生效归属回落'}
-                  </p>
+                  )}
                 </div>
               </div>
 

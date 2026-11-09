@@ -76,7 +76,8 @@ function PersonAvatar({
   return (
     <span
       className={cn(
-        'flex h-9 w-9 shrink-0 items-center justify-center overflow-hidden rounded-full border text-[0.7rem] font-semibold tracking-wide',
+        // 运营反馈：头像放大一档（36px → 48px）
+        'flex h-12 w-12 shrink-0 items-center justify-center overflow-hidden rounded-full border text-xs font-semibold tracking-wide',
         showImage
           ? 'border-ink-950/12 bg-ink-950/[0.05]'
           : 'border-brand-400/25 bg-gradient-to-br from-brand-400/30 to-accent-400/20 text-brand-800',

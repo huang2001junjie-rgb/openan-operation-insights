@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import { IconChevronDown, IconSearch } from '@/components/icons';
 import { cn } from '@/lib/cn';
 import type { PersonCandidatesData } from '@/types/contract';
@@ -97,9 +98,24 @@ export function PersonEntityPicker({
   const [open, setOpen] = useState(false);
   const [query, setQuery] = useState('');
   const [activeIndex, setActiveIndex] = useState(0);
+  /** 弹层 portal 到 body，用 fixed 定位跟随输入框（下方卡片 .reveal 的 transform 会建 stacking context，绝对定位必然被盖住） */
+  const [pos, setPos] = useState<{ top: number; left: number; width: number; maxHeight: number } | null>(null);
   const rootRef = useRef<HTMLDivElement>(null);
+  const anchorRef = useRef<HTMLSpanElement>(null);
+  const listRef = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLInputElement>(null);
   const listId = 'person-entity-listbox';
+
+  const updatePos = () => {
+    const rect = anchorRef.current?.getBoundingClientRect();
+    if (!rect) return;
+    setPos({
+      top: rect.bottom + 8,
+      left: rect.left,
+      width: rect.width,
+      maxHeight: Math.max(window.innerHeight - rect.bottom - 16, 120),
+    });
+  };
 
   const options = useMemo<PickerOption[]>(() => {
     const keyword = query.trim().toLowerCase();
@@ -164,14 +180,26 @@ export function PersonEntityPicker({
     setActiveIndex((index) => Math.min(index, Math.max(options.length - 1, 0)));
   }, [options.length]);
 
-  // 点击弹层外关闭（自绘下拉的标准交互）
+  // 打开期间：定位跟随输入框（滚动/缩放时重算），点击弹层外关闭
+  useEffect(() => {
+    if (!open) return;
+    updatePos();
+    window.addEventListener('resize', updatePos);
+    window.addEventListener('scroll', updatePos, true);
+    return () => {
+      window.removeEventListener('resize', updatePos);
+      window.removeEventListener('scroll', updatePos, true);
+    };
+  }, [open]);
+
   useEffect(() => {
     if (!open) return;
     const onPointerDown = (event: MouseEvent) => {
-      if (rootRef.current && !rootRef.current.contains(event.target as Node)) {
-        setOpen(false);
-        setQuery('');
-      }
+      const target = event.target as Node;
+      // 弹层 portal 到 body，需同时排除输入框与弹层自身
+      if (rootRef.current?.contains(target) || listRef.current?.contains(target)) return;
+      setOpen(false);
+      setQuery('');
     };
     document.addEventListener('mousedown', onPointerDown);
     return () => document.removeEventListener('mousedown', onPointerDown);
@@ -224,7 +252,7 @@ export function PersonEntityPicker({
 
   return (
     <div ref={rootRef} className="relative min-w-0 flex-1">
-      <span className="relative block">
+      <span ref={anchorRef} className="relative block">
         <input
           ref={inputRef}
           role="combobox"
@@ -266,13 +294,16 @@ export function PersonEntityPicker({
         />
       </span>
 
-      {open ? (
-        <div
-          id={listId}
-          role="listbox"
-          aria-label="自然人或账号候选"
-          className="absolute z-30 mt-2 max-h-80 w-full overflow-y-auto rounded-xl border border-ink-950/12 bg-white p-1.5 shadow-[0_18px_44px_-18px_rgba(15,23,42,0.45)]"
-        >
+      {open && pos
+        ? createPortal(
+            <div
+              ref={listRef}
+              id={listId}
+              role="listbox"
+              aria-label="自然人或账号候选"
+              className="fixed z-[100] overflow-y-auto rounded-xl border border-ink-950/12 bg-white p-1.5 shadow-[0_18px_44px_-18px_rgba(15,23,42,0.45)]"
+              style={{ top: pos.top, left: pos.left, width: pos.width, maxHeight: pos.maxHeight }}
+            >
           {groups.length === 0 ? (
             <p className="px-3 py-4 text-center text-xs text-slate-500">无匹配候选</p>
           ) : (
@@ -315,8 +346,10 @@ export function PersonEntityPicker({
               );
             })
           )}
-        </div>
-      ) : null}
+            </div>,
+            document.body,
+          )
+        : null}
     </div>
   );
 }
