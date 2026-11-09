@@ -3,10 +3,10 @@ import { Card, CardTitle } from '@/components/ui/Card';
 import { AsyncState } from '@/components/ui/AsyncState';
 import { SkeletonTable } from '@/components/ui/Skeleton';
 import { SearchInput } from '@/components/ui/Field';
-import { IconFile, IconTag } from '@/components/icons';
+import { IconChevronDown, IconFile, IconTag } from '@/components/icons';
 import { cn } from '@/lib/cn';
 import { formatDateTime, formatNumber } from '@/lib/format';
-import type { RepoReleaseSummary } from '@/types/contract';
+import type { RepoReleaseRef, RepoReleaseSummary } from '@/types/contract';
 
 type ReleaseSortKey = 'repoId' | 'releaseCount' | 'latestPublishedAt';
 
@@ -29,6 +29,35 @@ const valueOf = (row: RepoReleaseSummary, key: ReleaseSortKey): number | string 
   if (key === 'releaseCount') return row.releaseCount;
   return Date.parse(row.latest.publishedAt);
 };
+
+/** 单条版本历史（ADR-0022）：name（≠tag 时居左）+ tag（code 样式，右侧对齐「最新版本」列）+ 发布时间 + 距今天数（右侧），点击跳 GitHub Release 页 */
+function ReleaseHistoryItem({ release }: { release: RepoReleaseRef }) {
+  const showName = release.name !== '' && release.name !== release.tag;
+  return (
+    <li>
+      <a
+        href={release.url}
+        target="_blank"
+        rel="noreferrer noopener"
+        className="group flex flex-wrap items-center gap-x-3 gap-y-1 rounded-lg px-3 py-2 transition hover:bg-ink-950/[0.05]"
+      >
+        <span className="min-w-0 flex-1">
+          {showName ? (
+            <span className="block truncate text-sm text-slate-500" title={release.name}>
+              {release.name}
+            </span>
+          ) : null}
+        </span>
+        <code className="shrink-0 rounded bg-ink-950/[0.06] px-1.5 py-0.5 text-sm text-brand-700">
+          {release.tag}
+        </code>
+        <span className="numeric shrink-0 text-sm text-slate-500">
+          {formatDateTime(release.publishedAt)} · {daysSince(release.publishedAt)} 天前
+        </span>
+      </a>
+    </li>
+  );
+}
 
 function sortReleaseRows(
   rows: RepoReleaseSummary[],
@@ -57,9 +86,10 @@ export interface RepoReleaseTableProps {
 }
 
 /**
- * 组件发布明细（ADR-0019：github-releases.json 读时派生，不落盘）。
+ * 组件发布明细（ADR-0019：github-releases.json 读时派生，不落盘；历史明细 ADR-0022）。
  * 仅列出有 GitHub Release 的组件；无 Release 仓库以表格下方声明行列出。
  * 「最新版本」按 publishedAt 最新取，tag 原样展示；点击组件名跳转该仓库 Releases 页。
+ * 点击组件行（任意位置）行内展开/收起该组件全部版本历史（恒按发布时间倒序，最新在前）。
  */
 export function RepoReleaseTable({
   rows,
@@ -73,6 +103,20 @@ export function RepoReleaseTable({
   const [sortKey, setSortKey] = useState<ReleaseSortKey>('latestPublishedAt');
   const [direction, setDirection] = useState<'asc' | 'desc'>('desc');
   const [keyword, setKeyword] = useState('');
+  /** 行内展开的组件集合（ADR-0022：同屏可对比多组件，支持多展开） */
+  const [expandedRepos, setExpandedRepos] = useState<ReadonlySet<string>>(() => new Set());
+
+  const toggleExpanded = (repoId: string) => {
+    setExpandedRepos((prev) => {
+      const next = new Set(prev);
+      if (next.has(repoId)) {
+        next.delete(repoId);
+      } else {
+        next.add(repoId);
+      }
+      return next;
+    });
+  };
 
   const visibleRows = useMemo(() => {
     const kw = keyword.trim().toLowerCase();
@@ -99,7 +143,8 @@ export function RepoReleaseTable({
       <div className="p-5 sm:p-6">
         <CardTitle
           title="组件发布明细"
-          description="仅列出有 GitHub Release 的组件；「最新版本」按发布时间取最新，tag 原样展示"
+          size="lg"
+          description="仅列出有 GitHub Release 的组件；「最新版本」按发布时间取最新，tag 原样展示；点击任意行展开全部版本历史"
           icon={<IconTag width={16} height={16} />}
           action={
             <SearchInput
@@ -125,7 +170,7 @@ export function RepoReleaseTable({
           skeleton={<SkeletonTable rows={6} />}
         >
           <div className="overflow-x-auto rounded-xl border border-ink-950/[0.07]">
-            <table className="data-table min-w-[860px]">
+            <table className="data-table release-detail min-w-[820px]">
               <thead>
                 <tr>
                   {SORTABLE_COLUMNS.map((column) => {
@@ -166,61 +211,85 @@ export function RepoReleaseTable({
               <tbody>
                 {visibleRows.map((row) => {
                   const latest = row.latest;
-                  const showName = latest.name !== '' && latest.name !== latest.tag;
-                  return (
-                    <tr key={row.repoId}>
+                  const expanded = expandedRepos.has(row.repoId);
+                  return [
+                    <tr
+                      key={row.repoId}
+                      onClick={() => toggleExpanded(row.repoId)}
+                      aria-expanded={expanded}
+                      title="点击展开/收起全部版本历史"
+                      className="cursor-pointer select-none"
+                    >
                       <td>
                         <div className="flex items-center gap-2" title={row.repoId}>
+                          <IconChevronDown
+                            width={14}
+                            height={14}
+                            aria-hidden
+                            className={cn('shrink-0 text-slate-500 transition-transform', expanded && 'rotate-180')}
+                          />
                           <div className="min-w-0">
                             <div className="flex items-center gap-2">
                               <a
                                 href={`https://github.com/${row.repoId}/releases`}
                                 target="_blank"
                                 rel="noreferrer noopener"
+                                onClick={(event) => event.stopPropagation()}
                                 className="truncate font-medium text-slate-100 transition hover:text-brand-600"
                               >
                                 {shortName(row.repoId)}
                               </a>
                             </div>
-                            <span className="text-[0.7rem] text-slate-500">{ownerName(row.repoId)}</span>
+                            <span className="text-sm text-slate-500">{ownerName(row.repoId)}</span>
                           </div>
                         </div>
                       </td>
                       <td className="numeric text-right">{formatNumber(row.releaseCount)}</td>
                       <td className="numeric text-right">{formatDateTime(latest.publishedAt)}</td>
                       <td className="text-right">
-                        <code className="rounded bg-ink-950/[0.06] px-1.5 py-0.5 text-[0.72rem] text-brand-700">
+                        <code className="rounded bg-ink-950/[0.06] px-1.5 py-0.5 text-sm text-brand-700">
                           {latest.tag}
                         </code>
-                        {showName ? (
-                          <span className="mt-0.5 block truncate text-[0.7rem] text-slate-500" title={latest.name}>
-                            {latest.name}
-                          </span>
-                        ) : null}
                       </td>
                       <td className="numeric text-right">{daysSince(latest.publishedAt)} 天</td>
-                    </tr>
-                  );
+                    </tr>,
+                    expanded ? (
+                      <tr key={`${row.repoId}::history`} className="bg-ink-800/70">
+                        <td colSpan={5} className="px-4 pb-4 pt-2">
+                          <div>
+                            <p className="mb-1 px-3 text-xs uppercase tracking-wider text-slate-500">
+                              {row.repoId} · 全部版本（{row.releases.length} 次）
+                            </p>
+                            <ul className="divide-y divide-ink-950/[0.05]">
+                              {row.releases.map((release) => (
+                                <ReleaseHistoryItem key={`${release.tag}::${release.publishedAt}`} release={release} />
+                              ))}
+                            </ul>
+                          </div>
+                        </td>
+                      </tr>
+                    ) : null,
+                  ];
                 })}
               </tbody>
 
               <tfoot>
                 <tr className="bg-ink-950/[0.02]">
-                  <td className="px-4 py-3 text-xs font-semibold uppercase tracking-wider text-slate-400">
+                  <td className="px-4 py-3 text-lg font-semibold uppercase tracking-wider text-slate-400">
                     合计（当前视图）
                   </td>
                   <td className="numeric px-4 py-3 text-right font-semibold text-slate-100">
                     {formatNumber(totalReleaseCount)}
                   </td>
-                  <td className="px-4 py-3 text-right text-xs text-slate-500">—</td>
-                  <td className="px-4 py-3 text-right text-xs text-slate-500">—</td>
-                  <td className="px-4 py-3 text-right text-xs text-slate-500">—</td>
+                  <td className="px-4 py-3 text-right text-sm text-slate-500">—</td>
+                  <td className="px-4 py-3 text-right text-sm text-slate-500">—</td>
+                  <td className="px-4 py-3 text-right text-sm text-slate-500">—</td>
                 </tr>
               </tfoot>
             </table>
           </div>
 
-          <p className="mt-3 text-[0.7rem] leading-5 text-slate-500">
+          <p className="mt-3 text-sm leading-6 text-slate-500">
             <IconFile width={13} height={13} className="mr-1.5 inline-block shrink-0 align-[-2px]" />
             仅列出有 GitHub Release 的组件；
             {reposWithoutReleases.length > 0

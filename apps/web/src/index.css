@@ -179,6 +179,13 @@
   .data-table tbody tr:last-child td {
     @apply border-b-0;
   }
+  /* 组件发布明细表（/releases，ADR-0022）：整表字号放大，不影响其他 data-table */
+  .release-detail.data-table {
+    @apply text-lg;
+  }
+  .release-detail.data-table thead th {
+    @apply text-base;
+  }
 }
 
 @layer utilities {

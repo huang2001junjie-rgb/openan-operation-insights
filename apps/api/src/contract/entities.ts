@@ -683,19 +683,27 @@ export interface GithubReleasesFileData {
   releases: GithubReleaseEvent[];
 }
 
+/** 单条 Release 引用（读时派生出参形状，字段取自 `GithubReleaseEvent`） */
+export interface RepoReleaseRef {
+  tag: string;
+  name: string;
+  publishedAt: string;
+  url: string;
+}
+
 /** 单组件发布摘要（读时派生） */
 export interface RepoReleaseSummary {
   /** 仓库全名 owner/repo */
   repoId: string;
-  /** 累计发布次数 */
+  /** 累计发布次数（恒等于 `releases.length`） */
   releaseCount: number;
-  /** 最近一次发布（按 publishedAt 最新） */
-  latest: {
-    tag: string;
-    name: string;
-    publishedAt: string;
-    url: string;
-  };
+  /** 最近一次发布（按 publishedAt 最新，恒等于 `releases[0]`） */
+  latest: RepoReleaseRef;
+  /**
+   * 该组件全部版本历史（ADR-0022）：恒按 `publishedAt` **倒序**（最新在前），
+   * 供版本发布页行内展开浏览；由同一份原子事实派生，与 `latest` / `releaseCount` 结构上恒等。
+   */
+  releases: RepoReleaseRef[];
 }
 
 /** `GET /api/repo-releases` 的响应 data */

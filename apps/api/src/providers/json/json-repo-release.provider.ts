@@ -1,6 +1,7 @@
 import { Inject, Injectable } from '@nestjs/common';
 import {
   GithubReleasesFileData,
+  RepoReleaseRef,
   RepoReleasesData,
   RepoReleaseSummary,
 } from '../../contract/entities';
@@ -35,7 +36,7 @@ export class JsonRepoReleaseProvider implements RepoReleasePort {
     const envelope = await this.repository.read();
     const { repositories, releases } = envelope.data;
 
-    const byRepo = new Map<string, RepoReleaseSummary['latest'][]>();
+    const byRepo = new Map<string, RepoReleaseRef[]>();
     for (const release of releases) {
       const list = byRepo.get(release.repository) ?? [];
       list.push({
@@ -50,13 +51,18 @@ export class JsonRepoReleaseProvider implements RepoReleasePort {
     const repos: RepoReleaseSummary[] = [];
     const cadenceIntervals: number[] = [];
     byRepo.forEach((list, repoId) => {
-      // 升序排一次：latest 取末位，发布间隔也按时间先后计算
-      const sorted = [...list].sort((a, b) => Date.parse(a.publishedAt) - Date.parse(b.publishedAt));
-      const latest = sorted[sorted.length - 1];
-      repos.push({ repoId, releaseCount: sorted.length, latest });
-      if (sorted.length >= 2) {
-        const spanMs = Date.parse(latest.publishedAt) - Date.parse(sorted[0].publishedAt);
-        cadenceIntervals.push(spanMs / (sorted.length - 1));
+      // 升序排一次算发布间隔；出参 `releases` 恒倒序（最新在前），latest 取首位
+      const sortedAsc = [...list].sort((a, b) => Date.parse(a.publishedAt) - Date.parse(b.publishedAt));
+      const latest = sortedAsc[sortedAsc.length - 1];
+      repos.push({
+        repoId,
+        releaseCount: sortedAsc.length,
+        latest,
+        releases: [...sortedAsc].reverse(),
+      });
+      if (sortedAsc.length >= 2) {
+        const spanMs = Date.parse(latest.publishedAt) - Date.parse(sortedAsc[0].publishedAt);
+        cadenceIntervals.push(spanMs / (sortedAsc.length - 1));
       }
     });
     repos.sort(
