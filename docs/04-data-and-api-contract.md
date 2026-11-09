@@ -1993,7 +1993,7 @@ erDiagram
 | `to` | string (ISO 8601 时刻) | 否 | — | 上界（不含） |
 | `limit` | number | 否 | `500` | 返回条数上限（1～1000）；命中超过上限 → `truncated=true` |
 
-**响应 `data`**：`PersonGithubEventsData`：`events: PersonGithubEventItem[]`（3.12 条目 + 读时派生 `url`）、`total`（区间命中总数，含被截断部分）、`truncated`、`updatedAt`（事件文件时间戳）。事件键沿用 3.12 的 `repository#number`；**多认领**账号（认领边 >1）以**首条边**归属人物口径并打 WARN（同 5.3.8 派生族规则）。
+**响应 `data`**：`PersonGithubEventsData`：`events: PersonGithubEventItem[]`（3.12 条目 + 读时派生 `url`）、`total`（区间命中总数，含被截断部分）、`truncated`、`updatedAt`（事件文件时间戳）、`summary`（区间内命中事件的**合计总量**——`pullRequests` / `issues` / `commits`（`commitCount` 求和）/ `linesChanged` 求和；**对全部 matched 聚合、不受 `limit` 截断影响**，供账号下钻的事件表上方展示「总体信息」）。事件键沿用 3.12 的 `repository#number`；**多认领**账号（认领边 >1）以**首条边**归属人物口径并打 WARN（同 5.3.8 派生族规则）。
 
 **校验规则**：`personId` / `account` 二选一违例 → `40001`；`from` 晚于 `to` → `40002`；`limit` 非整数或越界 → `40000`。
 
@@ -2005,7 +2005,7 @@ erDiagram
 
 **请求参数（Query）**：`personId` / `account`（Confluence `accountId`）**二选一**（同上，`40001`）；无区间参数。
 
-**响应 `data`**：`PersonConfluenceRequirementsData`：`requirements: PersonConfluenceRequirementItem[]`（3.16 条目 + `displayName`（账号档案展示名）+ 读时派生 `url` = `{confluence.baseUrl}/wiki/pages/viewpage.action?pageId={pageId}`，baseUrl 未配置时为**空串**、前端退化为纯文本）、`total`、`updatedAt`（**文件缺失时为 `null`**——「待采集」态，非错误）。排序：`pageId → rowIndex → accountId`。
+**响应 `data`**：`PersonConfluenceRequirementsData`：`requirements: PersonConfluenceRequirementItem[]`（3.16 条目 + `displayName`（账号档案展示名）+ 读时派生 `url` = `{confluence.baseUrl}/wiki/pages/viewpage.action?pageId={pageId}`，baseUrl 未配置时为**空串**、前端退化为纯文本）、`total`、`updatedAt`（**文件缺失时为 `null`**——「待采集」态，非错误）、`summary`（名下/指定账号的 **wiki 三项合计**——需求/议题分享/编辑量，恒全历史；账号下钻时作为需求表上方的「基本信息」，自然人模式 ≡ 名下账号求和、与 5.3.19 画像口径一致）。排序：`pageId → rowIndex → accountId`。
 
 **校验规则**：`personId` / `account` 二选一违例 → `40001`。
 

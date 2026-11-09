@@ -64,7 +64,7 @@ npm run collect:github -w @openan/api
 | --- | --- |
 | `npm run collect:meetings` | 导入例会台账：将 `data/source/meetings.xlsx` 全量重算为 `data/meetings.json`（失败时保留旧数据） |
 | `npm run identity:check` | 账号身份 / 认领关系检查（`scripts/identity-check.mjs`） |
-| `npm run person:check` | 个人模式端点离线校验（`scripts/person-check.mjs`，76 项断言：画像恒等 / 区间边界 / 多认领 / 待采集降级 / 候选池 / 自然人排行榜） |
+| `npm run person:check` | 个人模式端点离线校验（`scripts/person-check.mjs`，81 项断言：画像恒等 / 区间边界 / 多认领 / 待采集降级 / 候选池 / 自然人排行榜 / 事件总体信息 / wiki 基本信息） |
 | `npm run smoke` | 冒烟测试（`scripts/smoke.mjs`） |
 
 ## 前端脚本（`@openan/web` · React 18 + Vite）
@@ -83,7 +83,7 @@ npm run collect:github -w @openan/api
 npm run build -w @openan/api
 npm run collect:github:check -w @openan/api   # 期望：46/46 通过
 npm run collect:wiki:check -w @openan/api     # 期望：全部通过（91 项）
-npm run person:check -w @openan/api           # 期望：全部通过（76 项，个人模式）
+npm run person:check -w @openan/api           # 期望：全部通过（81 项，个人模式）
 
 # 运维护例：更新例会台账后重新生成 meetings.json
 npm run collect:meetings -w @openan/api
