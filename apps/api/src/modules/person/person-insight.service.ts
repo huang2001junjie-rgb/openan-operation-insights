@@ -269,10 +269,21 @@ export class PersonInsightService {
     const limit = query.limit ?? DEFAULT_EVENTS_LIMIT;
     const total = matched.length;
     const truncated = total > limit;
+    // 总体信息：对全部 matched 聚合（含被截断部分），与 events 页内容无关
+    const summary = matched.reduce(
+      (acc, event) => {
+        if (event.kind === 'pullRequest') acc.pullRequests += 1;
+        else acc.issues += 1;
+        acc.commits += event.commitCount;
+        acc.linesChanged += event.linesChanged;
+        return acc;
+      },
+      { pullRequests: 0, issues: 0, commits: 0, linesChanged: 0 },
+    );
     const events: PersonGithubEventItem[] = matched
       .slice(0, limit)
       .map((event) => ({ ...event, url: githubEventUrl(event) }));
-    return { events, total, limit, truncated };
+    return { events, total, limit, truncated, summary };
   }
 
   /**
@@ -343,7 +354,20 @@ export class PersonInsightService {
         displayName: displayNameByKey.get(accountKey(fact.accountId)) ?? fact.accountId,
       }));
 
-    return { requirements, total: requirements.length, updatedAt: factsUpdatedAt };
+    // 基本信息：wiki 三项合计（恒全历史；账号模式取该账号，自然人模式 ≡ 名下账号求和——与画像卡口径一致）
+    const summary = cfAccountsFile.data
+      .filter((account) => accountKeys.has(accountKey(account.accountId)))
+      .reduce(
+        (acc, account) => {
+          acc.requirements += account.confluence.requirements;
+          acc.topicShares += account.confluence.topicShares;
+          acc.edits += account.confluence.edits;
+          return acc;
+        },
+        { requirements: 0, topicShares: 0, edits: 0 },
+      );
+
+    return { requirements, total: requirements.length, updatedAt: factsUpdatedAt, summary };
   }
 
   /**

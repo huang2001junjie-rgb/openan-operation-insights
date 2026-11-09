@@ -296,6 +296,16 @@ export interface PersonGithubEventsData {
   limit: number;
   /** 命中数超过 limit，已截断：前端提示「收窄区间」 */
   truncated: boolean;
+  /**
+   * 区间内命中事件的合计总量（**不受 limit 截断影响**，对全部 matched 聚合）：
+   * 账号下钻时作为事件表上方的「总体信息」（总提交 / 合并 PR / Issue / 代码行数）。
+   */
+  summary: {
+    pullRequests: number;
+    issues: number;
+    commits: number;
+    linesChanged: number;
+  };
 }
 
 /** GET /api/person-confluence-requirements 出参条目：需求级事实 + 读时派生链接 + 账号显示名 */
@@ -312,6 +322,11 @@ export interface PersonConfluenceRequirementsData {
   total: number;
   /** 需求事实文件时间戳；文件尚未采集（待采集空态）为 null */
   updatedAt: string | null;
+  /**
+   * 名下（或指定账号）的 wiki 三项合计（恒全历史）：账号下钻时作为需求表上方的「基本信息」
+   * （需求 / 议题分享 / 编辑量）；自然人模式 ≡ 名下账号求和（与 5.3.19 画像口径一致）。
+   */
+  summary: ConfluenceMetrics;
 }
 
 /** GET /api/person-candidates 出参·自然人候选：只列「有贡献」的自然人（名下任一账号在来源数据中出现） */

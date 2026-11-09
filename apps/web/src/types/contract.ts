@@ -400,6 +400,13 @@ export interface PersonGithubEventsData {
   total: number;
   /** 因 limit 截断为 true；超过上限被后端封顶时亦为 true */
   truncated: boolean;
+  /** 区间内命中事件合计总量（不受 limit 截断影响）：账号下钻时事件表上方的总体信息 */
+  summary: {
+    pullRequests: number;
+    issues: number;
+    commits: number;
+    linesChanged: number;
+  };
   updatedAt: string;
 }
 
@@ -426,6 +433,12 @@ export interface PersonConfluenceRequirementsData {
   total: number;
   /** 需求事实文件的时间戳；文件缺失（待采集）时为 null */
   updatedAt: string | null;
+  /** 名下（或指定账号）wiki 三项合计（恒全历史）：账号下钻时需求表上方的基本信息 */
+  summary: {
+    requirements: number;
+    topicShares: number;
+    edits: number;
+  };
 }
 
 /** 仓库分解条目（`github.repos` 为并集，本表为按仓库拆分；合计 ≡ 画像四项计数） */

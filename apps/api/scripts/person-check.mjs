@@ -299,9 +299,11 @@ async function scenarioGithubEvents() {
 
   const full = await svc.getPersonGithubEvents({ personId: 'zhang-wei' });
   check('无区间 personId 模式命中 6 条（3 账号并集，去重天然）', full.total === 6 && full.events.length === 6 && full.truncated === false, `total=${full.total}`);
+  check('总体信息 summary ≡ 全区间合计（5 PR / 1 Issue / 13 提交 / 230 行）', full.summary.pullRequests === 5 && full.summary.issues === 1 && full.summary.commits === 13 && full.summary.linesChanged === 230, JSON.stringify(full.summary));
 
   const limited = await svc.getPersonGithubEvents({ personId: 'zhang-wei', limit: 3 });
   check('limit=3 → truncated=true、total 仍 6、只取前 3 条', limited.truncated === true && limited.total === 6 && limited.events.length === 3, `total=${limited.total} truncated=${limited.truncated}`);
+  check('summary 不受 limit 截断影响（仍 5 PR / 13 提交 / 230 行）', limited.summary.pullRequests === 5 && limited.summary.issues === 1 && limited.summary.commits === 13 && limited.summary.linesChanged === 230, JSON.stringify(limited.summary));
   check(
     '事件按时间倒序：#2(8-01) → #4(7-25) → #3(7-20)',
     limited.events.map((e) => e.number).join(',') === '102,104,103',
@@ -316,6 +318,7 @@ async function scenarioGithubEvents() {
 
   const july = await svc.getPersonGithubEvents({ personId: 'zhang-wei', from: '2026-07-01T00:00:00.000Z', to: '2026-08-01T00:00:00.000Z' });
   check('半开区间 total=5：含 ts==from 的 #109、排除 ts==to 的 #102', july.total === 5 && july.events.some((e) => e.number === 109) && !july.events.some((e) => e.number === 102), `total=${july.total}`);
+  check('summary 跟随半开区间（7 月：4 PR / 1 Issue / 10 提交 / 170 行）', july.summary.pullRequests === 4 && july.summary.issues === 1 && july.summary.commits === 10 && july.summary.linesChanged === 170, JSON.stringify(july.summary));
 
   const byLogin = await svc.getPersonGithubEvents({ account: 'dev-alpha' });
   check('account=登录名模式：total=3（#101/#102/#109）', byLogin.total === 3, `total=${byLogin.total}`);
@@ -349,6 +352,7 @@ async function scenarioConfluenceRequirements() {
 
   const zw = await svc.getPersonConfluenceRequirements({ personId: 'zhang-wei' });
   check('zhang-wei → acc-zw 的 2 条事实（恒全历史，无区间参数）', zw.total === 2 && zw.requirements.length === 2, `total=${zw.total}`);
+  check('基本信息 summary ≡ 名下账号求和（2 需求 / 1 议题 / 0 编辑）', zw.summary.requirements === 2 && zw.summary.topicShares === 1 && zw.summary.edits === 0, JSON.stringify(zw.summary));
   const f1 = zw.requirements[0];
   check(
     '事实字段完整：标题/页/行号/Release 原样/展示名',
@@ -364,6 +368,7 @@ async function scenarioConfluenceRequirements() {
 
   const lina = await svc.getPersonConfluenceRequirements({ account: 'acc-lina' });
   check('account 模式：release=null 原样保留（「无 Release」仍可核对）', lina.total === 2 && lina.requirements.every((f) => f.release === null), `total=${lina.total}`);
+  check('account 模式 summary ≡ 该账号 wiki 三项（2 需求 / 0 议题 / 3 编辑）', lina.summary.requirements === 2 && lina.summary.topicShares === 0 && lina.summary.edits === 3, JSON.stringify(lina.summary));
 
   const upper = await svc.getPersonConfluenceRequirements({ account: 'ACC-ZW' });
   check('account 大小写归一（ACCOUNT_KEY_RE）→ total=2', upper.total === 2, `total=${upper.total}`);

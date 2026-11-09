@@ -3,7 +3,7 @@ import { EmptyState } from '@/components/ui/States';
 import { Card, CardTitle } from '@/components/ui/Card';
 import { SkeletonTable } from '@/components/ui/Skeleton';
 import { IconConfluence, IconExternal } from '@/components/icons';
-import { formatDateTime } from '@/lib/format';
+import { formatDateTime, formatNumber } from '@/lib/format';
 import type { PersonConfluenceRequirementsData } from '@/types/contract';
 
 /**
@@ -17,6 +17,8 @@ export function PersonConfluenceRequirementsCard({
   isError,
   error,
   onRetry,
+  /** 账号下钻模式：需求表上方展示 wiki 基本信息（需求 / 议题分享 / 编辑量，恒全历史） */
+  showSummary = false,
 }: {
   title: string;
   data: PersonConfluenceRequirementsData | undefined;
@@ -24,6 +26,7 @@ export function PersonConfluenceRequirementsCard({
   isError: boolean;
   error?: unknown;
   onRetry?: () => void;
+  showSummary?: boolean;
 }) {
   const pendingCollection = !isLoading && !isError && data !== undefined && data.updatedAt === null;
 
@@ -58,6 +61,22 @@ export function PersonConfluenceRequirementsCard({
           ) : null}
           {data && data.total > 0 ? (
             <>
+              {showSummary ? (
+                <div className="mb-4 grid grid-cols-3 gap-3" aria-label="wiki 基本信息">
+                  <div className="rounded-xl border border-ink-950/[0.07] bg-ink-950/[0.03] px-4 py-3">
+                    <div className="numeric text-xl font-semibold text-slate-50">{formatNumber(data.summary.requirements)}</div>
+                    <div className="mt-0.5 text-xs text-slate-400">需求</div>
+                  </div>
+                  <div className="rounded-xl border border-ink-950/[0.07] bg-ink-950/[0.03] px-4 py-3">
+                    <div className="numeric text-xl font-semibold text-slate-50">{formatNumber(data.summary.topicShares)}</div>
+                    <div className="mt-0.5 text-xs text-slate-400">议题分享</div>
+                  </div>
+                  <div className="rounded-xl border border-ink-950/[0.07] bg-ink-950/[0.03] px-4 py-3">
+                    <div className="numeric text-xl font-semibold text-slate-50">{formatNumber(data.summary.edits)}</div>
+                    <div className="mt-0.5 text-xs text-slate-400">编辑量</div>
+                  </div>
+                </div>
+              ) : null}
               <div className="overflow-x-auto rounded-xl border border-ink-950/[0.07]">
                 <table className="data-table min-w-[760px]">
                   <thead>
