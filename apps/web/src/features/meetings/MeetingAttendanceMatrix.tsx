@@ -27,8 +27,9 @@ export function splitMemberLabel(raw: string): { name: string; company?: string 
 }
 
 /**
- * 例会参会矩阵：行 = 日期、列 = 成员，严格保留台账原序，前端不可重排（ADR-0005）。
- * 为在「不可重排」的前提下仍能读出席率，个人出席率挂列头副标签、每场出席人数挂行头（见 02 文档 §6）。
+ * 例会参会矩阵：行 = 日期、列 = 成员。**行序为最新例会排最上**（ADR-0005 后续修订：
+ * 存储与接口仍保持台账原序，仅渲染时反转）；列序严格保留台账原序（ADR-0005）。
+ * 为在「列不可重排」的前提下仍能读出席率，个人出席率挂列头副标签、每场出席人数挂行头（见 02 文档 §6）。
  */
 export function MeetingAttendanceMatrix({
   matrix,
@@ -40,6 +41,9 @@ export function MeetingAttendanceMatrix({
   const columns = matrix?.columns ?? [];
   const rows = matrix?.rows ?? [];
   const meetingCount = rows.length;
+
+  /** 渲染行序：最新例会在上（接口与落盘仍保持台账原序，见 ADR-0005 后续修订） */
+  const displayRows = useMemo(() => [...rows].reverse(), [rows]);
 
   /** 个人出席率：该成员出席场次 ÷ 台账总场次（空白格已按缺席计入分母） */
   const rates = useMemo(
@@ -55,8 +59,8 @@ export function MeetingAttendanceMatrix({
   return (
     <Card className="reveal">
       <CardTitle
-        title="参会矩阵"
-        description="行 = 例会日期，列 = 成员，按运营台账原序排列；✓ 出席，— 缺席。"
+        title="TSC代表成员出席情况"
+        description="行 = 例会日期（最新在上）、列 = 成员（台账原序）；✓ 出席，— 缺席。"
         icon={<IconUsers width={16} height={16} />}
         action={
           <span className="hidden items-center gap-3 text-[0.7rem] text-slate-500 sm:inline-flex">
@@ -81,13 +85,13 @@ export function MeetingAttendanceMatrix({
           skeleton={<SkeletonTable rows={8} />}
         >
           <div className="relative overflow-auto" style={{ maxHeight: '68vh' }}>
-            <table className="w-full border-separate border-spacing-0 text-sm">
+            <table className="w-full border-separate border-spacing-0 text-lg">
               <caption className="sr-only">例会参会矩阵：行头为日期，列头为成员，格子标记是否出席</caption>
               <thead>
                 <tr>
                   <th
                     scope="col"
-                    className="sticky left-0 top-0 z-30 min-w-[7.5rem] border-b border-r border-ink-950/[0.08] bg-ink-900/95 px-3 py-2.5 text-left text-[0.7rem] font-semibold uppercase tracking-wider text-slate-400 backdrop-blur-md"
+                    className="sticky left-0 top-0 z-30 min-w-[7.5rem] border-b border-r border-ink-950/[0.08] bg-ink-900/95 px-3 py-2.5 text-left text-[0.9rem] font-semibold uppercase tracking-wider text-slate-400 backdrop-blur-md"
                   >
                     日期
                   </th>
@@ -100,20 +104,20 @@ export function MeetingAttendanceMatrix({
                         className="sticky top-0 z-20 min-w-[6.25rem] border-b border-ink-950/[0.08] bg-ink-900/95 px-2.5 py-2 text-center align-bottom backdrop-blur-md"
                       >
                         <span
-                          className="block max-w-[9rem] truncate text-xs font-semibold text-slate-300"
+                          className="block max-w-[10rem] break-words text-base font-semibold leading-tight text-slate-300"
                           title={column}
                         >
                           {member.company ?? member.name}
                         </span>
                         {member.company ? (
                           <span
-                            className="mt-0.5 block max-w-[9rem] break-words text-[0.7rem] font-normal leading-snug text-slate-400"
+                            className="mt-0.5 block max-w-[10rem] break-words text-[0.9rem] font-normal leading-snug text-slate-400"
                             title={member.name}
                           >
                             {member.name}
                           </span>
                         ) : null}
-                        <span className="numeric mt-0.5 block text-[0.66rem] font-normal text-accent-600/80">
+                        <span className="numeric mt-0.5 block text-[0.9rem] font-normal text-accent-600/80">
                           {toPercent(rates[index] ?? 0)}
                         </span>
                       </th>
@@ -122,7 +126,7 @@ export function MeetingAttendanceMatrix({
                 </tr>
               </thead>
               <tbody>
-                {rows.map((row) => {
+                {displayRows.map((row) => {
                   const presentCount = row.attendance.filter(Boolean).length;
                   return (
                     <tr key={row.date} className="group">
@@ -130,8 +134,8 @@ export function MeetingAttendanceMatrix({
                         scope="row"
                         className="sticky left-0 z-10 whitespace-nowrap border-b border-r border-ink-950/[0.06] bg-ink-900/95 px-3 py-2 text-left backdrop-blur-md transition-colors duration-200 group-hover:bg-ink-850/95"
                       >
-                        <span className="numeric block text-[0.78rem] font-medium text-slate-200">{row.date}</span>
-                        <span className="numeric mt-0.5 block text-[0.64rem] font-normal text-slate-500">
+                        <span className="numeric block text-[1.05rem] font-medium text-slate-200">{row.date}</span>
+                        <span className="numeric mt-0.5 block text-[0.85rem] font-normal text-slate-500">
                           {presentCount}/{columns.length} 出席
                         </span>
                       </th>
@@ -150,7 +154,7 @@ export function MeetingAttendanceMatrix({
             </table>
           </div>
 
-          <p className="mt-4 border-t border-ink-950/[0.06] pt-3 text-[0.68rem] leading-relaxed text-slate-500">
+          <p className="mt-4 border-t border-ink-950/[0.06] pt-3 text-[0.88rem] leading-relaxed text-slate-500">
             出席率 = 该成员出席场次 ÷ 台账总场次（{meetingCount} 场）；空白格按缺席计入分母。横向可滚动，
             行头与列头在滚动时保持可见。
           </p>
