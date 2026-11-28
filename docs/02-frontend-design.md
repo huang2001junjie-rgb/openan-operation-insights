@@ -148,8 +148,8 @@ Routes 结构示意（实现时以此为准）：
 | 参数分流 | `ActivityPage` 把区间**只**放进 GitHub 侧参数（`rangeParams` / `githubParams`），Confluence 侧的 `params` **不含** `from` / `to`——改区间不会让 Confluence 请求白白 refetch |
 | Confluence 视图 | 区间筛选器**整块禁用**（`rangeDisabled`），换成说明文案「恒为全历史累计：Confluence 侧无时间维度明细」。⚠️ **不报错、不隐藏数据**——摆一个不生效的日期框等于对用户撒谎，而报错/隐藏列会毁掉跨来源对比 |
 | GitHub 视图的 Confluence 列 | 明细表三个 Confluence 列表头打**「全历史」角标**（`rangeActive && column.allTime`，带 `title` 解释），脚注按 `rangeActive` 分支说明混合口径 |
-| 仓库维度表 | `RepoContributionTable` **必须跟随区间**（`useRepoContributions({ from, to })`，query key 含两者）：它与组织表、个人榜同源于事件，只让两段切片会让「组织级 ≡ 账号级 ≡ 仓库级求和」在同一页面上对不上 |
-| 失效的仓库筛选 | 区间收紧后仓库表行数变少，已勾选但区间内无活动的仓库**保留为候选项**并标注「`<owner>` · 区间内无活动」（`repoOptions` 追加 stale 项），页面给琥珀色提示「已选仓库在当前区间内无活动」（`staleRepoIds`）。⚠️ 若让候选项跟着行数消失，勾选状态就成了看不见的幽灵（表里没这行、筛选却还在生效） |
+| 仓库维度表 | `RepoContributionTable` **必须跟随组织筛选与区间**（`useRepoContributions({ orgIds, from, to })`，query key 含三者）：它与组织表、个人榜同源于事件，只让两段切片会让「组织级 ≡ 账号级 ≡ 仓库级求和」在同一页面上对不上；选中单个组织时仓库表的行与行指标都**只含该组织的贡献**（否则「合计（当前视图）」仍是全部组织的量） |
+| 失效的仓库筛选 | 组织 / 区间收紧后仓库表行数变少，已勾选但当前筛选内无活动的仓库**保留为候选项**并标注「`<owner>` · 当前筛选内无活动」（`repoOptions` 追加 stale 项），页面给琥珀色提示「已选仓库在当前筛选条件（组织 / 区间）内无活动」（`staleRepoIds`）。⚠️ 若让候选项跟着行数消失，勾选状态就成了看不见的幽灵（表里没这行、筛选却还在生效） |
 | 两个个人榜卡 | `ContributorRankCard` 底部：「按当前区间统计」；`ConfluenceAccountRankCard` 底部：「本榜为全历史累计——该侧落盘的是账号级计数、无时间维度明细，区间筛选不生效」。⚠️ 两榜口径**不同**，不可直接横向比数 |
 
 **GitHub 视图明细表与组织贡献分布共用同一份行数据**（前端按 `orgId` 合并三源：`GET /api/organizations` 组织档案 + `GET /api/contributions` + `GET /api/wiki`）；**个人贡献排行走独立接口** `GET /api/contributor-contributions`（ADR-0004）。⚠️ 两个接口返回的 GitHub 数字**同为读时派生的生效归属值**（ADR-0017）：组织级按 `effectiveOrgId` 聚合账号级原子事实、全覆盖组织档案（13 桶，未命中记 0），个人级追加 `effectiveOrgId` / `orgSource` / `personId`，故「组织级 ≡ 个人级求和」在前端天然成立（`repos` 除外，见下）：
@@ -431,7 +431,7 @@ flowchart TB
 | `useContributions(params)` | GET | `/api/contributions` | `['contributions', { orgIds, repoIds, from, to }]` |
 | `useContributionSummary(params)` | GET | `/api/contributions/summary` | `['contributions','summary', { orgIds, repoIds, from, to }]`（⚠️ 出参 `totals` 为**混合口径**） |
 | `useContributorContributions(params)` | GET | `/api/contributor-contributions` | `['contributors','contributions', { orgIds, repoIds, from, to }]` |
-| `useRepoContributions({ from, to })` | GET | `/api/repo-contributions` | `['repo-contributions', { from, to }]`（⚠️ **刻意不含** `orgIds`/`repoIds`：行指标不随筛选变化；但**必须含区间**，否则同页两套口径） |
+| `useRepoContributions({ orgIds, from, to })` | GET | `/api/repo-contributions` | `['repo-contributions', { orgIds, from, to }]`（⚠️ **刻意不含** `repoIds`：选仓库只是挑行，前端客户端过滤；但**必须含 `orgIds` 与区间**——组织筛选决定行与行指标，区间否则同页两套口径） |
 | `useWiki(params)` | GET | `/api/wiki` | `['wiki', { orgIds, from, to }]` |
 | `useConfluenceAccounts(params)` | GET | `/api/confluence-accounts` | `['confluence-accounts', { orgIds, from, to }]` |
 | `useSummits(params?)` | GET | `/api/summits` | `['summits', { year, includeDetail, page, pageSize }]` |

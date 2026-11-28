@@ -131,7 +131,8 @@ export class ContributionSummaryQueryDto extends TimeRangeQueryDto {
 
 /**
  * 仓库维度贡献（D1）：由 github-events.json 读时派生。
- * 不接受 repoIds（行指标不随筛选变化，前端客户端挑行）；默认按 commits 降序。
+ * 不接受 repoIds（行指标不随仓库筛选变化，前端客户端挑行）；`orgIds` **生效**——
+ * 按生效归属把事件收窄到所选组织，使仓库表合计与组织表一致。默认按 commits 降序。
  */
 export class ListRepoContributionsQueryDto extends TimeRangeQueryDto {
   @IsOptional()

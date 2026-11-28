@@ -148,10 +148,15 @@ export function ActivityPage() {
   const wiki = useWiki(params, isOrgMode);
   const organizationOptions = useOrganizationOptions();
   /**
-   * 仓库维度明细：**随区间变化**（与组织级 / 账号级同口径，恒等式「仓库级求和 ≡ 组织级」才成立），
-   * 但**不随 repoIds 变化**（选仓库 = 客户端挑行）。它同时提供筛选候选，故候选随区间收缩。
+   * 仓库维度明细：**随组织筛选与区间变化**（与组织级 / 账号级同口径，恒等式「仓库级求和 ≡ 组织级」
+   * 才成立），但**不随 repoIds 变化**（选仓库 = 客户端挑行）。它同时提供筛选候选，故候选会随
+   * 组织 / 区间收缩。不传 `repoIds`：后端只接受 orgIds / 区间。
    */
-  const repoContributions = useRepoContributions(rangeParams, isGithub && isOrgMode);
+  const repoParams = useMemo(
+    () => ({ orgIds: params.orgIds, from: rangeParams.from, to: rangeParams.to }),
+    [params.orgIds, rangeParams.from, rangeParams.to],
+  );
+  const repoContributions = useRepoContributions(repoParams, isGithub && isOrgMode);
 
   /**
    * 伪组织展示名替换（本页统一）：用 individual 代替「独立开发者」（见 org-display）。
@@ -185,9 +190,9 @@ export function ActivityPage() {
   );
 
   /**
-   * 仓库筛选候选 = 当前区间内实际出现过的仓库；短名展示，hint 为 owner（可被搜索命中）。
+   * 仓库筛选候选 = 当前组织 / 区间内实际出现过的仓库；短名展示，hint 为 owner（可被搜索命中）。
    *
-   * 已勾选但区间内无活动的仓库**保留为候选**并标注（ADR-0018 决策 6）：否则该筛选条件会从
+   * 已勾选但当前筛选内无活动的仓库**保留为候选**并标注（ADR-0018 决策 6）：否则该筛选条件会从
    * 下拉与 chip 里双双消失，用户既看不出「我选过它」，也无从取消勾选（只剩「重置」一条路）。
    */
   const repoOptions = useMemo(() => {
@@ -202,17 +207,18 @@ export function ActivityPage() {
       .map((repoId) => ({
         value: repoId,
         label: repoId.split('/')[1] ?? repoId,
-        hint: `${repoId.split('/')[0] ?? ''} · 区间内无活动`,
+        hint: `${repoId.split('/')[0] ?? ''} · 当前筛选内无活动`,
       }));
     return [...inRange, ...stale];
   }, [repoContributions.data, filters.repoIds]);
 
-  /** 已勾选但在当前区间内无活动的仓库（筛选卡里显式提示，不静默吞掉筛选条件） */
+  /** 已勾选但在当前组织 / 区间内无活动的仓库（筛选卡里显式提示，不静默吞掉筛选条件） */
   const staleRepoIds = useMemo(() => {
-    if (!isRangeActive) return [];
+    // 组织筛选与区间筛选都可能让已选仓库从数据里消失，两者都要给出提示
+    if (!isRangeActive && filters.orgIds.length === 0) return [];
     const known = new Set((repoContributions.data ?? []).map((row) => row.repoId));
     return filters.repoIds.filter((repoId) => !known.has(repoId));
-  }, [repoContributions.data, filters.repoIds, isRangeActive]);
+  }, [repoContributions.data, filters.repoIds, isRangeActive, filters.orgIds]);
 
   /** 仓库明细行：全量数据按 repoIds 客户端挑行（空选 ≡ 全选） */
   const repoRows = useMemo(() => {

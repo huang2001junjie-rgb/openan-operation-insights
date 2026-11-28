@@ -109,7 +109,7 @@ export function RepoContributionTable({
       <div className="p-5 sm:p-6">
         <CardTitle
           title="仓库维度明细"
-          description="以仓库为单位的 GitHub 协作投入；四项计数含机器账号，贡献者数与参与组织数为人物/归属去重口径"
+          description="以仓库为单位的 GitHub 协作投入（随组织筛选与时间区间收窄）；四项计数含机器账号，贡献者数与参与组织数为人物/归属去重口径"
           icon={<IconCode width={16} height={16} />}
           action={
             <SearchInput

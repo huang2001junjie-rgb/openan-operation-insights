@@ -37,6 +37,10 @@ const { deriveGithubFromEvents, filterEventsByRange } = await import(
 );
 // ADR-0018：区间口径的唯一实现（半开区间 from ≤ ts < to）
 const { toTimeRangeFilter, isWithinRange } = await import(pathTo('common/time-range.js'));
+// v1.41：仓库表按组织筛选收窄事件后重新派生（orgIds 生效）
+const { JsonRepoContributionProvider } = await import(
+  pathTo('providers/json/json-repo-contribution.provider.js')
+);
 
 function pathTo(rel) {
   return new URL(`file://${join(dist, rel).replace(/\\/g, '/')}`).href;
@@ -510,6 +514,53 @@ async function scenarioDerivation() {
     filtered.views
       .map((view) => `${view.contributorId}:Issue${view.github.issues}/提交${view.github.commits}`)
       .join(' ') || '空',
+  );
+
+  // ── v1.41：仓库表的组织筛选（orgIds 生效）──
+  // 只筛结果行会让行指标仍含其他组织在同一仓库的量；正确做法是按生效归属把事件收窄到
+  // 所选组织的账号后**重新派生**，使「所选组织级合计 ≡ 所选组织仓库级求和」成立。
+  const repoProvider = new JsonRepoContributionProvider(
+    { read: async () => envelope(events, 2) },
+    { read: async () => envelope(contributors, 2) },
+    { read: async () => envelope(claims) },
+    { read: async () => envelope(persons) },
+  );
+  const sumRepos = (rows) =>
+    rows.reduce(
+      (acc, row) => ({
+        pullRequests: acc.pullRequests + row.github.pullRequests,
+        commits: acc.commits + row.github.commits,
+        issues: acc.issues + row.github.issues,
+        linesChanged: acc.linesChanged + row.github.linesChanged,
+      }),
+      { pullRequests: 0, commits: 0, issues: 0, linesChanged: 0 },
+    );
+  const allRepos = await repoProvider.getRepoContributions({});
+  const orangeRepos = await repoProvider.getRepoContributions({ orgIds: ['orange'] });
+  const allRepoSum = sumRepos(allRepos);
+  const orangeRepoSum = sumRepos(orangeRepos);
+  const orangeBucket = eventBucketOf('orange');
+  check(
+    '仓库表无 orgIds：三段恒等（仓库级合计 = 账号级合计 = 组织级合计）',
+    allRepoSum.commits === 37 &&
+      allRepoSum.pullRequests === 4 &&
+      allRepoSum.issues === 2 &&
+      allRepoSum.linesChanged === 140,
+    `PR ${allRepoSum.pullRequests} / 提交 ${allRepoSum.commits} / Issue ${allRepoSum.issues} / 行数 ${allRepoSum.linesChanged}`,
+  );
+  check(
+    '仓库表 orgIds=orange：行与行指标只含该组织（提交 10，不含他人）',
+    orangeRepoSum.commits === orangeBucket.commits &&
+      orangeRepoSum.pullRequests === orangeBucket.pullRequests &&
+      orangeRepoSum.issues === orangeBucket.issues &&
+      orangeRepoSum.linesChanged === orangeBucket.linesChanged &&
+      orangeRepos.every((row) => row.contributors === 1 || row.contributors === 0),
+    `仓库 ${orangeRepoSum.commits}/${orangeRepoSum.pullRequests}/${orangeRepoSum.issues}/${orangeRepoSum.linesChanged} vs 组织 ${orangeBucket.commits}/${orangeBucket.pullRequests}/${orangeBucket.issues}/${orangeBucket.linesChanged}`,
+  );
+  check(
+    '仓库表 orgIds 收紧行数：orange 只命中自己被认领到的仓库（< 全量 3 行）',
+    orangeRepos.length > 0 && orangeRepos.length < allRepos.length,
+    `orange=${orangeRepos.map((row) => row.repoId).join(' ')} / 全量=${allRepos.map((row) => row.repoId).join(' ')}`,
   );
 
   // 账号档案缺失（github-accounts.json 未收录）：用事件 author 快照兜底合成，认领边仍优先

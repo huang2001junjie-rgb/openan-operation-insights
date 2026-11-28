@@ -101,16 +101,21 @@ export function useContributionSummary(params: ActivityParams = {}, enabled = tr
  * 仓库维度贡献明细（D1：由 github-events.json 读时派生），默认按 commits 降序。
  *
  * - **不接受 repoIds**：选仓库只是挑行，由前端客户端过滤（`filterRepoRows`）；
+ * - **接受 orgIds**：按生效归属把事件收窄到所选组织再聚合——否则选中单个组织时仓库表
+ *   「合计（当前视图）」仍是全部组织的量（与组织表对不上）；
  * - **接受 from/to**（ADR-0018 决策 6）：与组织级 / 账号级同区间，恒等式「仓库级求和 ≡ 组织级」
  *   才成立；区间内无事件的仓库不出行，故筛选候选随区间收缩（已选但区间内无活动的仓库
  *   由页面标为「区间内无活动」，不静默消失）。
  */
-export function useRepoContributions(params: Pick<ActivityParams, 'from' | 'to'> = {}, enabled = true) {
+export function useRepoContributions(
+  params: Pick<ActivityParams, 'orgIds' | 'from' | 'to'> = {},
+  enabled = true,
+) {
   return useQuery({
     queryKey: queryKeys.repoContributions(params),
     queryFn: ({ signal }) =>
       apiGet<RepoContribution[]>('/repo-contributions', {
-        params: { sortBy: 'commits', order: 'desc', from: params.from, to: params.to },
+        params: { sortBy: 'commits', order: 'desc', orgIds: params.orgIds, from: params.from, to: params.to },
         signal,
       }),
     placeholderData: (previous) => previous,

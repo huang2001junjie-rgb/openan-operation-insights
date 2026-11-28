@@ -97,6 +97,7 @@ export class ActivityService {
   ): Promise<RepoContribution[]> {
     query.assertRange();
     return this.repoContributions.getRepoContributions({
+      orgIds: query.orgIds,
       from: query.from,
       to: query.to,
       sortBy: query.sortBy,

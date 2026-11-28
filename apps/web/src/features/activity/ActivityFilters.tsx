@@ -56,7 +56,7 @@ export interface ActivityFiltersProps {
    * 摆一个不生效的日期框等于对用户撒谎，故整块换成说明文案（ADR-0018 决策 5）。
    */
   rangeDisabled?: boolean;
-  /** 已勾选但在当前区间内无活动的仓库：显式提示，不让筛选条件静默消失（ADR-0018 决策 6） */
+  /** 已勾选但在当前组织 / 区间内无活动的仓库：显式提示，不让筛选条件静默消失（ADR-0018 决策 6） */
   staleRepoIds?: string[];
   isFetching?: boolean;
 }
@@ -169,8 +169,8 @@ export function ActivityFilters({
 
       {staleRepoIds.length > 0 ? (
         <p className="mt-4 rounded-lg border border-amber-400/20 bg-amber-500/[0.05] px-3.5 py-2.5 text-[0.72rem] leading-relaxed text-amber-700/80">
-          已选仓库在当前区间内无活动：<span className="numeric">{staleRepoIds.join('、')}</span>
-          （区间内没有事件的仓库不出行；放宽区间或取消勾选后恢复）
+          已选仓库在当前筛选条件（组织 / 区间）内无活动：<span className="numeric">{staleRepoIds.join('、')}</span>
+          （当前筛选内没有事件的仓库不出行；放宽区间、取消组织筛选或取消勾选后恢复）
         </p>
       ) : null}
 

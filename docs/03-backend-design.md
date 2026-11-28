@@ -232,6 +232,7 @@ export interface ContributorContributionPort {
 
 // providers/ports/repo-contribution.port.ts —— 仓库级（GET /api/repo-contributions，**不落盘**）
 export interface RepoContributionQuery {
+  orgIds?: string[]; // 生效归属筛选：事件先收窄到所选组织的账号再聚合（选中单个组织时合计 ≡ 该组织，不残留全组织量）
   from?: string; to?: string; // ISO 8601 时刻；半开区间**必须**生效（ADR-0018 决策 6）：与组织级 / 账号级同源于事件，只让两段切片会让恒等式对不上
   sortBy?: 'pullRequests' | 'commits' | 'issues' | 'linesChanged' | 'contributors' | 'orgs';
   order?: 'asc' | 'desc';
@@ -241,7 +242,8 @@ export interface RepoContributionPort {
   getRepoContributions(q: RepoContributionQuery): Promise<RepoContribution[]>;
 }
 // ⚠️ 排序与 limit 在 **Provider 内**完成（排序字段跨 github.* 与顶层 contributors/orgs，Service 的通用排序不适用）；
-// ⚠️ 不接受 repoIds：行指标不随筛选变化（选仓库只是挑行），前端客户端过滤。
+// ⚠️ `orgIds` 在 **Provider 内**生效：先按生效归属解析所选组织的账号，再把事件收窄到这些账号重新派生
+//    （只筛结果行会让行指标仍含其他组织在同一仓库的量）；`repoIds` 则不接受——选仓库只是挑行，前端客户端过滤。
 ```
 
 ### 4.2 Confluence 洞察端口
