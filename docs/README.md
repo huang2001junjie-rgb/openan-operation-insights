@@ -3,7 +3,7 @@
 本目录是 **OpenAN Community Operation Insights（社区运营洞察平台）** 的架构设计文档集。
 
 **当前状态**：设计基线已定稿并进入实现阶段。代码工程（`apps/api`、`apps/web`）与种子数据（`data/`）已落地，本目录作为设计与契约基线持续维护。
-**文档版本**：v1.39 ｜ **最后更新**：2026-11-17
+**文档版本**：v1.40 ｜ **最后更新**：2026-11-28
 
 ---
 
@@ -34,9 +34,9 @@
 | [05-integration-roadmap.md](./05-integration-roadmap.md) | GitHub / Confluence 采集设计、增量与限流策略、调度与缓存、数据校验与回滚、里程碑与验收标准 | 后端工程师、运营负责人 |
 | [06-known-issues.md](./06-known-issues.md) | **未解决 / 开放问题登记**（只记「还没修的」）：现象、影响与处置方向。已解决条目按运营约定**即时删除**，其取证与处置留痕见本文档 §9 版本记录与 [adr/](./adr/) | 所有人 |
 | [07-data-catalog.md](./07-data-catalog.md) | **数据采集目录（可自由编辑）**：从数据视角登记全站采集 / 展示的数据，按页面从高到低汇总，并逐项说明来源、采集方式、归类口径、实现状态与未实现待补项 | 所有人、数据源对接人、运营负责人 |
-| [08-lan-deployment-guide.md](./08-lan-deployment-guide.md) | **局域网部署指南**：Linux + nginx + systemd 同域部署的完整实操手册。10 个步骤逐条给出命令、验收判据与背后知识点（monorepo 依赖提升、`.env` 与 cwd、Vite 产物与缓存、`try_files` SPA 回退、`proxy_pass` 尾斜杠、home 目录权限与 403、systemd 单元字段、防火墙三层模型），并附命令速查、日常运维、故障排查表与遗留事项 | 运维、后端工程师 |
+| [08-lan-deployment-guide.md](./08-lan-deployment-guide.md) | 🚫 **已废除（2026-11-28），不再作为部署依据**；当前部署看 `10` §7。**局域网部署指南（历史复盘）**：Linux + nginx + systemd 同域部署的完整实操手册，10 个步骤逐条给出命令、验收判据与背后知识点（monorepo 依赖提升、`.env` 与 cwd、Vite 产物与缓存、`try_files` SPA 回退、`proxy_pass` 尾斜杠、home 目录权限与 403、systemd 单元字段、防火墙三层模型），并附命令速查、日常运维、故障排查表与遗留事项。内容来自旧机器 `linux-openan-test-0002`（`192.168.1.215`），保留作原理与排障参考 | 运维、后端工程师（仅参考） |
 | [09-future-goals.md](./09-future-goals.md) | **未来目标（可自由编辑）**：登记尚未开工的中长期目标——G1 账号体系（登录 / 角色 / 权限，取代单一 `ADMIN_TOKEN`）、G2 社区与星火部内部**双视角呈现**。每条给出动机、现状盘点、可选路线、牵连面与**开工前必须先回答的待明确清单** | 所有人、运营负责人、评审者 |
-| [10-vm-deployment-requests.md](./10-vm-deployment-requests.md) | **虚拟机部署：资源申请与待确认清单**：对外接口文档，单独列出向运维 / 网络 / Confluence 管理员**索要的资源**（清单 A）与**需确认的问题**（清单 B），附已定案部署决策背景、资源到位后的落地动作摘要与不备份决策的手工文件备案 | 运维、网络、运营负责人 |
+| [10-vm-deployment-requests.md](./10-vm-deployment-requests.md) | **虚拟机部署：资源申请、待确认清单与当前部署记录**：对外接口文档，单独列出向运维 / 网络 / Confluence 管理员**索要的资源**（清单 A）与**需确认的问题**（清单 B）；**§6** 为拿到裸机后的「部署机信息采集清单」（一键只读脚本 + 逐项判读表），**§7** 为当前部署机 `linux-openan-0002`（`192.168.1.155`）的「部署命令执行记录」（**取代已废除的 `08`**）；附已定案部署决策背景、落地动作摘要与不备份决策的手工文件备案 | 运维、网络、运营负责人 |
 | [adr/](./adr/) | 架构决策记录（ADR）：背景、决策、理由与后果 | 所有人、评审者 |
 
 ### 2.1 推荐阅读路径
@@ -256,6 +256,7 @@ flowchart LR
 | v1.35 | 2026-11-05 | **自然人画像头部加归属组织 logo（运营反馈：人名右侧展示组织 logo，已归属才显示）**：`ActivityPage` → `PersonModePanel` → `PersonProfileCard` 新增透传 `organizations` 组织档案（复用 `useOrganizationOptions` 全量档案）；画像头部按 `effectiveOrgId` 查 `logoUrl`，`data.orgName` 非空（已归属）时在人名右侧渲染 `h-8 object-contain` logo（加载失败自动隐藏），未归属（orgName=null）不渲染。验证：已归属（Casey Cain→LFN）显示 lfn.webp、未归属（Zhiqiang Tang）无 logo 仅「未归属」徽标，控制台零错误、`tsc`/`vite build` 通过。 |
 | v1.34 | 2026-11-05 | **浅色可读性修正三项（运营反馈）**：① **构成环形图中心改纯黑**（`DonutChart.tsx`）：中心数值 `fill #e8eefc`（浅蓝白，白卡上几乎不可见）与口径标签（提交总数/需求总数等）`#8794ad`（浅灰）统一改 `#000000`——同时修复 GitHub 侧「组织贡献分布·提交总数」与 Confluence 侧「成果贡献分布·需求总数」两张卡；② **自然人画像人名放大**（`PersonProfileCard.tsx`）：`text-lg`(18px)/semibold → `text-[2rem]`(32px)/bold + tracking-tight；③ **中国联通 logo 黑字化**（`public/logos/china_unicom.png`）：seeklogo 522086 版（红结 + 黑字「中国联通/China unicom」），600×600 原图裁剪白边为 550×170 透明底。验证：双 Tab 环形图中心黑像素采样（GitHub 164px / Confluence 88px）、画像人名计算样式 32px/700、首页组织墙联通卡截图确认黑字、控制台零错误、`tsc`/`vite build` 通过。 |
 | v1.33 | 2026-11-05 | **组织墙 logo 黑字化（v1.32 浅色主题下白字 logo 不可见）**：① **华为** `public/logos/huawei.png` 替换为桌面 `华为logo` 目录的「华为公司标志 Horizontal Version 2018」（红瓣 + 黑字，2480px 宽）；② **AIS** `public/logos/ais.png` 替换为 seeklogo 258085 黑字版（绿燕子 + 深灰字，600×600 原图经裁剪白边为 550×206 透明底）；③ 其余 10 家 logo 在浅底白卡上可读，未动；④ 验证：浏览器硬刷新后逐卡截图确认华为 / AIS 黑字清晰可见、网络加载新文件（ais.png natW 550），控制台无错误。改动文件：`apps/web/public/logos/huawei.png`、`apps/web/public/logos/ais.png`。 |
+| v1.40 | 2026-11-28 | **部署文档换代：废止 `08`，以 `10` 为唯一部署依据**（纯文档 / 数据变更，无代码与接口契约变更）。① **`08` 标记废除**（2026-11-28）：其内容来自旧部署机 `linux-openan-test-0002`（`192.168.1.215`）的历史复盘，**该机不是当前部署机**；标题加【已废除】，头部加状态行与醒目提示，保留作原理 / 排障参考，其中 IP、路径、用户与环境实测结论**不得沿用**。② **`10` 补全当前部署事实**：新增 §6「部署机信息采集清单」（11 项只读采集脚本 + 逐项判读表）与 §7「部署命令执行记录」（按 `linux-openan-0002` / `192.168.1.155` 本机事实裁剪的 10 步可执行命令：Node 20 换装、apt 代理、`.env`、`npm ci` + build、systemd API 与两个采集 timer、nginx 站点与前端发布脚本、端到端验收），文档自身版本推进到 v1.3；`10` 的关联文档行与 §4 / §6 中「照 08 实操」的指针统一改指 §7。③ **同期例会台账补录**：`data/source/meetings.xlsx` 与 `data/meetings.json` 补入 2026-11-10 / 11-17 / 11-24 三场（10-13、10-27、11-03 已在上游），`participantCount` 依次 26 / 17 / 30，台账与 JSON 逐行一致（22 场）。README §2 索引 `08` / `10` 两条同步 |
 | v1.39 | 2026-11-17 | **新增 `10-vm-deployment-requests.md`「虚拟机部署：资源申请与待确认清单」**（纯新增文档，无代码 / 数据 / 契约变更）：2026-11-17 部署规划收敛（全员只读 + `ADMIN_TOKEN` 代执行、nginx 同域反代裸 HTTP 内网访问、GitHub 6h / Confluence 12h systemd timer 采集、例会台账手动触发、无备份无告警、页脚「数据截至 xx:xx」）后，按运营要求把「需要向同事索要的资源」与「需要向同事确认的问题」**单独列出**供对外要资源使用——清单 A 六项（VM、静态 IP + 80 放行、出网能力、GitHub 令牌、Confluence 令牌与连通、可选网关域名）逐项给出用途 / 规格 / 向谁要 / 是否阻塞；清单 B 六项（裸 HTTP 合规性、统一网关、出网白名单细节、Confluence 连通与限流、80 端口申请流程、VM 系统级快照）逐项给出提问理由 / 向谁确认 / 阻塞级别；§4 资源到位后的落地动作摘要（指向 08 实操）；§5 不备份决策的手工维护文件备案（`organizations.json` / `summits.json` / `home.json` / `meetings.xlsx` 不可由采集再生）。README §2 索引与本文档版本号同步 |
 | v1.38 | 2026-11-10 | **例会页 UI 微调（运营反馈）**：① 矩阵卡片标题「参会矩阵」→「**TSC代表成员出席情况**」（仅卡片标题，术语 / 文档不改）；② 出席人数折线图（`ParticipantsLineChart`）：**纵轴刻度字号 11→14 加粗**（`fontWeight: 600`），**每个数据点顶部标注人数**（series `label: { show: true, position: 'top', fontSize: 13, fontWeight: 600 }`，`'{c}'` 原值）。验证：`tsc` 通过、浏览器实测新标题渲染 / 旧标题消失、vite 服务模块含 `show: true` 与 `fontSize: 14`。 |
 | v1.37 | 2026-11-10 | **例会矩阵行序改为「最新例会在上」**（ADR-0005 后续修订，**收窄**其决策 5：「前端不可重排」仅保留列序，行序由前端渲染时反转）。运营确认出勤场景读者最关心最近一场：`MeetingAttendanceMatrix` 渲染行序 `rows` 倒序（存储 / 接口 / 折线图仍保持台账原序，折线横轴仍从左到右递增）；卡片与页头描述同步（「最新在上」「不做聚合或列名改写」）。ADR-0005 头部加后续修订段；02 §6.1/§6.3、04 §3.8 `rows` 行、README 术语表「例会参会矩阵」由「不可重排」改为「列序原序、行序展示最新在上」；ADR-0022 不受影响。验证：`tsc` 通过、浏览器实测首行为 2026-11-03、控制台零错误。 |
