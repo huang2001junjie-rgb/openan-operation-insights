@@ -198,7 +198,7 @@ erDiagram
 | `name` | string | ✅ | 展示名称 |
 | `logoUrl` | string | ✅ | Logo 地址，对应 GitHub `avatar_url`；为空字符串时前端降级为首字母色块 |
 | `homepageUrl` | string | ✅ | 主页地址，对应 GitHub `html_url` |
-| `type` | `'tsc' \| 'participant' \| 'operation' \| 'individual'` | ✅ | 组织类型：**TSC 成员单位** / **参与单位** / **运营单位** / **独立开发者**。`individual` 是**伪组织** `unattributed` 专用的哨兵值（非业务类别），不参与任何组织计数；其余三类均为真实组织类别，**在计数口径上完全等价**（各处一律写作 `type !== 'individual'`）。<br>⚠️ 该枚举受 `apps/api/src/repositories/validators.ts` 的 `ORGANIZATION_TYPES` **启动期 fail-fast 校验**：写入枚举外的值会导致后端拒绝加载整份组织档案。<br>⚠️ **新增枚举值必须同步以下 5 处**，缺任一处即启动失败 / 编译失败 / 接口 400：<br>① `apps/api/src/contract/entities.ts` 的 `OrganizationType`；② `apps/web/src/types/contract.ts` 的同名类型（两侧必须逐字对齐）；③ `validators.ts` 的 `ORGANIZATION_TYPES`（漏改 → **启动期 fail-fast，后端拒绝加载**）；④ `list-organizations-query.dto.ts` 的 `@IsIn`（漏改 → 按该类型筛选返回 **400**）；⑤ `apps/web/src/components/ui/Badge.tsx` 的 `TYPE_LABEL`（`Record<OrganizationType, string>` 全覆盖，漏改 → **TS 编译失败**）。<br>（v1.23 及以前另有第 ⑥ 处 `json-organization.provider.ts` 的 `TYPE_WEIGHT` 排序权重表，**v1.24 起随综合贡献分退役被删除**——组织类型不再参与排序，全站排序统一走 `displayOrder` 展示顺序，见 ADR-0016） |
+| `type` | `'tsc' \| 'participant' \| 'operation' \| 'individual'` | ✅ | 组织类型：**TSC 成员单位** / **参与单位** / **运营单位** / **独立开发者**。`individual` 是**伪组织** `unattributed` 专用的哨兵值（非业务类别），不参与任何组织计数；`tsc` / `participant` / `operation` 均为真实组织类别。⚠️ **`partnerCount` 只计 `tsc` + `participant`**（v1.43 起 `operation` 的 LFN 与 `individual` 单列首页「其他」区块）；其余组织计数口径（如组织花名册）仍按 `type !== 'individual'`。<br>⚠️ 该枚举受 `apps/api/src/repositories/validators.ts` 的 `ORGANIZATION_TYPES` **启动期 fail-fast 校验**：写入枚举外的值会导致后端拒绝加载整份组织档案。<br>⚠️ **新增枚举值必须同步以下 5 处**，缺任一处即启动失败 / 编译失败 / 接口 400：<br>① `apps/api/src/contract/entities.ts` 的 `OrganizationType`；② `apps/web/src/types/contract.ts` 的同名类型（两侧必须逐字对齐）；③ `validators.ts` 的 `ORGANIZATION_TYPES`（漏改 → **启动期 fail-fast，后端拒绝加载**）；④ `list-organizations-query.dto.ts` 的 `@IsIn`（漏改 → 按该类型筛选返回 **400**）；⑤ `apps/web/src/components/ui/Badge.tsx` 的 `TYPE_LABEL`（`Record<OrganizationType, string>` 全覆盖，漏改 → **TS 编译失败**）。<br>（v1.23 及以前另有第 ⑥ 处 `json-organization.provider.ts` 的 `TYPE_WEIGHT` 排序权重表，**v1.24 起随综合贡献分退役被删除**——组织类型不再参与排序，全站排序统一走 `displayOrder` 展示顺序，见 ADR-0016） |
 | `tags` | string[] | ✅ | 自由文本标签，如 `["独立开发者"]`；可为空数组 |
 | `aliases` | Record<string, string> | ❌ | 多数据源别名映射，如 `{ "github": "OpenAN-Labs", "confluence": "OpenAN Labs" }`。**阶段三归并贡献数据的关键字段** |
 | `emailDomains` | string[] | ❌ | 组织邮箱域名后缀清单（小写），用于按贡献者邮箱域名自动归属，如 `["huawei.com"]`。匹配规则见 3.2 归属判定。伪组织 `unattributed` 不配置 |
@@ -265,7 +265,7 @@ erDiagram
 > - `organizations.json` 登记一条 `{ "orgId": "unattributed", "name": "独立开发者", "type": "individual", "logoUrl": "", "tags": ["独立开发者"] }`；
 > - 其**贡献量**为该伪组织桶的求和值（读时派生，不再读 `github-organizations.json`）；其**人数**为 `externalDeveloperCount`（读时派生，见 3.4）；
 > - **机器账号只从人物口径排除**（人数、组织卡 top3、个人排行），其 commits / PRs 等**量仍计入**生效归属桶，以保持求和恒等式与 `data/.snapshots/` 历史快照可比。判定为纯函数 `isBotAccount`，取三信号并集：`githubId === 0`、`avatarUrl` 含 `avatars.githubusercontent.com/in/`（GitHub App 头像路径，人类是 `/u/`）、`contributorId` 匹配 `/bot/i`；
-> - 该伪组织**不计入**任何组织计数：首页组织墙的「共 N 家组织在榜」按 `type !== 'individual'` 实时统计（`HomePage.tsx`），`type=tsc` / `participant` / `operation` 的筛选也不会返回它。
+> - 该伪组织**不计入**伙伴单位数：首页「贡献组织」区块按 `type` 为 `tsc` / `participant` 统计，「其他」区块按 `operation` / `individual` 统计（`HomePage.tsx`），它在「其他」区块展示；`type=tsc` / `participant` / `operation` 的筛选也不会返回它。
 
 ### 3.3 `OrganizationWiki`（wiki 维度贡献，来源 Confluence）
 
@@ -287,7 +287,7 @@ erDiagram
 
 | 字段 | 类型 | 必填 | 说明 |
 | --- | --- | --- | --- |
-| `partnerCount` | `MetricValue` | ✅ | 伙伴单位数量 = 组织档案中 `type !== 'individual'` 者（TSC 成员单位 + 参与单位 + 运营单位）。**口径只排除伪组织、与具体业务类别无关**，故日后新增类别不影响本值。**含 LFN**：运营 2026-10-26 裁定其计入组织；同日另裁定其 `type` 由 `tsc` 改为 `operation`，**归类变化不改变计入结论**（`operation` 同样满足 `!== 'individual'`）。人工维护，但取值**必须等于**组织墙实时在榜数（现为 `12`——v1.24 新增参与单位 China Unicom `unicom`，见 ADR-0016）；**新增 / 移除真实组织档案时必须手工同步该值与 `home.json` 的 `updatedAt`**；历史 10 vs 11 冲突及裁定过程见 `README §9` v1.19 |
+| `partnerCount` | `MetricValue` | ✅ | 伙伴单位数量 = 组织档案中 `type` 为 `tsc` / `participant` 者（TSC 成员单位 + 参与单位）。**不含运营单位（LFN）与独立开发者**——二者单列在首页「其他」区块，均不计入本值。人工维护，但取值**必须等于**「贡献组织」区块的实时计数（以 `data/organizations.json` 的实际档案为准，`npm run check:organizations` 校验）；**新增 / 移除 TSC 或参与单位时必须手工同步该值与 `home.json` 的 `updatedAt`**；历史 10 vs 11 冲突及裁定过程见 `README §9` v1.19，LFN 移出伙伴单位的变更见 v1.43 |
 | `externalDeveloperCount` | `MetricValue` | ✅ | 独立开发者数量。**字段名沿用旧称**（改名会波及契约 / 校验 / 前端引用），对外文案已统一为「独立开发者」。**值改读时派生（ADR-0017）**：生效归属为伪组织 `unattributed` 且**非机器人**的 GitHub 账号数（`isIndependentDeveloper`），**不再来自 `home.json`**（该字段已从落盘结构删除，见 3.6），采集器也不再回填。**恒不带 `delta` / `deltaDirection`**——环比须基于历史快照（07 §2.1 H1 待办 ②），不得由「当前值 − 上次值」伪造；`StatCard` 对 `delta` 判空，趋势药丸自动隐藏 |
 | `summitCount` | `MetricValue` | ✅ | 参加的峰会总数 |
 | `useCaseCount` | `MetricValue` | ✅ | 已提供的应用案例数 |
@@ -1209,7 +1209,7 @@ erDiagram
 
 #### 5.3.2 `GET /api/organizations`
 
-**用途**：获取组织档案。首页用于渲染"贡献的组织"卡片墙（**全量组织**，按运营人工指定的**展示顺序 `displayOrder`** 排列，卡片直出代码贡献量 / Confluence 贡献量与各维度 top3 贡献者，见 ADR-0016）；社区活跃度页用于组织筛选下拉。
+**用途**：获取组织档案。首页用于渲染组织墙（API 返回**全量组织**，前端按 `type` 分成「贡献组织」= `tsc` / `participant` 与「其他」= `operation` / `individual` 两个平行区块，按运营人工指定的**展示顺序 `displayOrder`** 排列，卡片直出代码贡献量 / Confluence 贡献量与各维度 top3 贡献者，见 ADR-0016）；社区活跃度页用于组织筛选下拉。
 
 **请求参数**：
 
@@ -1522,7 +1522,7 @@ erDiagram
 > - 个人指标与组织指标（5.3.3）、仓库指标（5.3.17）由**同一批事件明细**（`github-events.json`）经**同一个** `deriveGithubFromEvents` 派生，且**同按 `effectiveOrgId` 分桶**，故三者合计恒等（个人之和 = 组织之和 = 仓库同范围之和，含伪组织 `unattributed` 行），可互相核对。**这是 ADR-0017 的核心不变量**（事件明细上线后从「组织级是账号级的求和投影」强化为「三段同源于事件」），由函数形状保证，不依赖重算时机；
 > - **机器账号不占人物位**（ADR-0017 决策 5）：`isBotAccount` 取三信号并集——`githubId === 0`、`avatarUrl` 含 `avatars.githubusercontent.com/in/`（GitHub App 头像路径，人类是 `/u/`）、`contributorId` 匹配 `/bot/i`。⚠️ 实测存量 **40** 个派生账号视图中**只有 `dependabot` 命中**（三信号同时成立；出参 39 条 = 40 − 1），无显式名单（ADR-0017 遗留债 3：出现误判再落 `data/bot-accounts.json`）；bot 的量仍计入其生效归属桶（见 5.3.3），以保持求和恒等式与历史快照可比。⚠️ **`null` 与 `0` 的对齐是隐式耦合**：事件明细里 Bot 的 `author.githubId` 是 **`null`**（GitHub App 在 GraphQL 下没有 `databaseId`，见 3.12），而 `isBotAccount` 判的是 **`=== 0`**——两者靠派生层 `githubId: authorRef?.githubId ?? 0` 对齐（档案缺失、用事件快照兜底合成的账号同样得 `0`），与采集器写账号档案的口径一致；改任一侧都必须同步另一侧，否则 Bot 会漏进人物口径（排行 / 人数 / top3）；
 > - `orgIds` 命中规则：**生效归属**为 `unattributed` 者按伪组织参与筛选，因此可单独查看该人群。注意**「未归属」≠「独立开发者」**——人数口径还要再排除机器账号（见 5.3.1）；
-> - `from` / `to` **生效**（ADR-0018）：派生前先经**唯一谓词** `filterEventsByRange` 读时切片，与 5.3.3 / 5.3.17 共用同一实现，故「个人之和 = 组织之和 = 仓库同范围之和」在**任意区间**下依然成立；缺省 ≡ 全量口径。⚠️ 区间内无事件的账号**整行不出参**（榜单是枚举，不是桶——与 5.3.3 组织级恒全覆盖 13 桶不同），前端个人排行卡底部据此给出「按当前区间统计」提示；
+> - `from` / `to` **生效**（ADR-0018）：派生前先经**唯一谓词** `filterEventsByRange` 读时切片，与 5.3.3 / 5.3.17 共用同一实现，故「个人之和 = 组织之和 = 仓库同范围之和」在**任意区间**下依然成立；缺省 ≡ 全量口径。⚠️ 区间内无事件的账号**整行不出参**（榜单是枚举，不是桶——与 5.3.3 组织级恒全覆盖组织档案不同），前端个人排行卡底部据此给出「按当前区间统计」提示；
 > - 仅使用 GitHub 公开数据（`name` / `avatarUrl` / 协作计数），邮箱等身份信息只用于**采集时**的组织归属判定，**不落盘**——事件明细的 `author` 恒为 `login` / `githubId` / `name` / `avatarUrl` 四键（见 3.12）；
 > - **不做展示名模糊匹配**：认领边以 `githubId` 为键，故 `zhiqiang-tang` 与 `tangzhiqiang` 是**两个不同账号**，不会因为名字相似而互相归属（ADR-0017 决策 6）。
 

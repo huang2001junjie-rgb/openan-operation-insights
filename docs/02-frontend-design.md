@@ -77,8 +77,8 @@ Routes 结构示意（实现时以此为准）：
 | 1 | Hero 区 | `HomePage` 内联 | `GET /api/home/summary` → `updatedAt` | 版本号（前端常量 `APP_VERSION`）、`updatedAt`（v1.30 起版本号为巨型渐变主视觉） |
 | 2 | 关键指标条 | `KeyMetricsStrip`（v1.30 新增） | `GET /api/home/summary` | `partnerCount` / `summitCount` / `useCaseCount`（各取 `value` + `unit`） |
 | 3 | 下一次峰会横条 | `NextSummitBanner`（v1.30 改为无框横条） | `GET /api/home/summary` → `nextSummit` | `name, startDate, endDate, location, websiteUrl` |
-| 4 | 贡献的组织区块 | `OrganizationWall` | `GET /api/organizations?scope=contributing` | `orgId, name, logoUrl, homepageUrl, tags[], displayOrder, commits, confluenceEdits, topContributors{ github[], confluence[] }`（ADR-0016） |
-| 5 | 指标口径（默认折叠） | `HomePage` 内联 `<details>`（v1.30 改为折叠） | — | 8 条术语定义（内容不变） |
+| 4 | 贡献组织 / 其他区块 | `OrganizationWall` ×2 | `GET /api/organizations?scope=contributing` | `orgId, name, type, logoUrl, homepageUrl, tags[], displayOrder, commits, confluenceEdits, topContributors{ github[], confluence[] }`（ADR-0016）；前端按 `type` 分成 `tsc + participant`（贡献组织）与 `operation + individual`（其他）两个平行区块 |
+| 5 | 指标口径（默认折叠） | `HomePage` 内联 `<details>`（v1.30 改为折叠） | — | 9 条术语定义（含「其他」） |
 | 6 | 页脚 | `AppFooter` | `GET /api/home/summary` → `updatedAt` | `updatedAt` |
 
 #### 关键指标字段明细（v1.30：由 4 张等宽指标卡收敛为 3 项）
@@ -88,7 +88,7 @@ Routes 结构示意（实现时以此为准）：
 | 伙伴单位 | `partnerCount` | `value`、`unit` | 8rem 渐变（`.text-gradient-brand`），三项中唯一的彩色焦点 |
 | 社区峰会 | `summitCount` | `value`、`unit` | 6xl 纯白 |
 | 应用案例 | `useCaseCount` | `value`、`unit` | 4xl 纯白 |
-| ~~独立开发者数量~~ | `externalDeveloperCount` | — | **v1.30 从关键指标撤下**：人数仍由组织墙独立开发者卡与区块右侧计数行带出，接口出参不变 |
+| ~~独立开发者数量~~ | `externalDeveloperCount` | — | **v1.30 从关键指标撤下**：人数仍由「其他」区块的独立开发者卡与区块右侧计数行带出，接口出参不变 |
 | 下一次峰会 | `nextSummit` | 峰会名 + 倒计时大数字 | 横条右端视觉锚点 |
 
 三项指标**均无环比角标**（呈现层不再渲染 `delta` / `deltaDirection`，出参字段保留；`externalDeveloperCount` 本就不带）。
@@ -100,10 +100,10 @@ Routes 结构示意（实现时以此为准）：
 - **全站灰字可读性**：`tailwind.config.js` 统一定义 `slate` 文字色阶，次级文字 `slate-400/500` 保持「数字小 = 更深 = 更主要」的梯度；个人画像卡的「GitHub 协作指标 / Confluence 成果指标」小节标题与组织墙 top3 列头等另做针对性字号上调。⚠️ v1.32 浅色主题后 slate 色值已整体替换为深字色系（见 §11）。
 - **关键指标条（`KeyMetricsStrip`）**：三项底部对齐**同一基线**的非对称「天际线」——字号刻意错开（伙伴单位 8rem 渐变 > 社区峰会 6xl > 应用案例 4xl），落差形成视觉节奏；**无卡片、无背景框**，项间只用 1px hairline 分隔（桌面竖向贯通 / 移动端横向）；口径 hint 并入标签行且单行截断，保证三块头部严格同高、数字真正共基线；加载骨架按三档宽度渲染防跳动。
 - 贡献组织采用**卡片墙**，Logo 以卡片顶部的**通栏横版横幅（3:1，`object-contain`）**呈现（v1.24 保持不变），名称 / 类型徽章在横幅下方独立成行；明细表中 Logo 为 3:1 横版（`h-9`）；缺失时降级为首字母色块。**卡片文字整体放大一档**（标题 `1.05rem`、描述 `text-sm`、指标标签 `text-xs`，ADR-0016）。v1.30 起卡片去掉 hover 上浮与逐项进场动画（`--d` 内联样式删除），仅保留边框 / 底色即时反馈。
-- 卡片墙展示**全部组织**（不过滤零贡献组织），按运营人工指定的**展示顺序 `displayOrder`** 升序排列，同值/缺失按名称升序兜底（ADR-0016，取代 ADR-0001 的贡献分降序）；卡片直出**代码贡献量（commits）**与 **Confluence 贡献量（编辑量）**两个原始指标及**各维度 top3 贡献者**（两栏各 3 行：20px 圆形头像 + 姓名 + 数字，不可点击；Confluence 账号无头像字段，首字母色块降级；维度无人时显示「—」占位）。**两项贡献量均为 0** 的组织显示「暂无贡献」灰色徽章（承接 ADR-0001 呈现意图，判据已改）。
-- 卡片墙中 `type = 'individual'` 的伪组织渲染为**独立开发者卡片**：中性色 + 个人图标，标题「独立开发者」，展示**人数**（取 `home/summary` 的 `externalDeveloperCount`）与两项贡献量、各维度 top3（`unattributed` 桶内前三），与组织卡片视觉区分、指标口径一致。⚠️ **人数与 top3 是两个口径**（ADR-0017 决策 5）：人数**排除**机器账号（现 7 人），而该桶的 commits / PR 等**量仍计入**（`dependabot` 的 12 commits 留在 `unattributed` 桶里），top3 也**排除**机器账号——三者不要互相推算。
+- 卡片墙展示**两个平行区块**：**贡献组织** = `type` 为 `tsc` / `participant` 的组织；**其他** = `type` 为 `operation`（LFN）与 `individual`（独立开发者伪组织）的条目。两区块均按运营人工指定的**展示顺序 `displayOrder`** 升序排列，同值/缺失按名称升序兜底（ADR-0016，取代 ADR-0001 的贡献分降序）；卡片直出**代码贡献量（commits）**与 **Confluence 贡献量（编辑量）**两个原始指标及**各维度 top3 贡献者**（两栏各 3 行：20px 圆形头像 + 姓名 + 数字，不可点击；Confluence 账号无头像字段，首字母色块降级；维度无人时显示「—」占位）。**两项贡献量均为 0** 的组织显示「暂无贡献」灰色徽章（承接 ADR-0001 呈现意图，判据已改）。
+- 「其他」区块中 `type = 'individual'` 的伪组织渲染为**独立开发者卡片**：中性色 + 个人图标，标题「独立开发者」，展示**人数**（取 `home/summary` 的 `externalDeveloperCount`）与两项贡献量、各维度 top3（`unattributed` 桶内前三），与组织卡片视觉区分、指标口径一致。⚠️ **人数与 top3 是两个口径**（ADR-0017 决策 5）：人数**排除**机器账号（现 7 人），而该桶的 commits / PR 等**量仍计入**（`dependabot` 的 12 commits 留在 `unattributed` 桶里），top3 也**排除**机器账号——三者不要互相推算。
 - 卡片墙的 GitHub 侧数字（commits 与 top3）自 ADR-0017 起由**账号级 + 认领边读时派生**（生效归属），不再取 `github-organizations.json` 落盘值；`scope=contributing` 与 `scope=all` 现在同源同值。Confluence 侧同构口径见 ADR-0010（生效归属）/ ADR-0011（编辑量）。
-- ⚠️ **首页恒为累计（全量口径）**（ADR-0018 决策 7）：首页**没有**时间区间筛选器，关键指标条的三项指标与组织墙的两项贡献量、各维度 top3 **一律不受活跃度页区间影响**。组织卡标签因此带「**（累计）**」二字（`代码贡献量（累计）` / `Confluence 贡献量（累计）`），指标解释文案写明「恒为累计值（全量口径）」，并新增术语条目「**时间口径**」说明这条分叉：**首页恒全量，活跃度页 GitHub 侧可按区间**（见 §4.2）。⚠️ 不要因为「首页数字和活跃度页选了区间后的数字对不上」而去给首页加区间——两者口径**刻意不同**，且首页对的是**累计**这一侧。
+- ⚠️ **首页恒为累计（全量口径）**（ADR-0018 决策 7）：首页**没有**时间区间筛选器，关键指标条的三项指标与两个组织区块的两项贡献量、各维度 top3 **一律不受活跃度页区间影响**。组织卡标签因此带「**（累计）**」二字（`代码贡献量（累计）` / `Confluence 贡献量（累计）`），指标解释文案写明「恒为累计值（全量口径）」，并新增术语条目「**时间口径**」说明这条分叉：**首页恒全量，活跃度页 GitHub 侧可按区间**（见 §4.2）。⚠️ 不要因为「首页数字和活跃度页选了区间后的数字对不上」而去给首页加区间——两者口径**刻意不同**，且首页对的是**累计**这一侧。
 - 下一次峰会横幅（v1.30 起）为**无框横条**：上下各一条 hairline，徽章 + 峰会名 + 日期地点单行排开，倒计时数字加大（3xl）作为横条视觉锚点，CTA「查看社区参展 / 峰会主页」在右端；无排期时显示一行灰字说明。
 - **指标口径**（v1.30 起）由整卡改为**默认折叠的 `<details>`**：summary 行显示「指标口径」+ 说明，展开后为原有 8 条术语网格（内容不变）。⚠️ Chromium 134+ 重构了 details 渲染，部分版本下非 summary 子节点闭合时仍保留布局占位，`index.css` 以 `details:not([open]) > .details-body { display: none }` 显式兜底，**不依赖 UA 默认隐藏行为**。
 
@@ -152,7 +152,7 @@ Routes 结构示意（实现时以此为准）：
 | 失效的仓库筛选 | 组织 / 区间收紧后仓库表行数变少，已勾选但当前筛选内无活动的仓库**保留为候选项**并标注「`<owner>` · 当前筛选内无活动」（`repoOptions` 追加 stale 项），页面给琥珀色提示「已选仓库在当前筛选条件（组织 / 区间）内无活动」（`staleRepoIds`）。⚠️ 若让候选项跟着行数消失，勾选状态就成了看不见的幽灵（表里没这行、筛选却还在生效） |
 | 两个个人榜卡 | `ContributorRankCard` 底部：「按当前区间统计」；`ConfluenceAccountRankCard` 底部：「本榜为全历史累计——该侧落盘的是账号级计数、无时间维度明细，区间筛选不生效」。⚠️ 两榜口径**不同**，不可直接横向比数 |
 
-**GitHub 视图明细表与组织贡献分布共用同一份行数据**（前端按 `orgId` 合并三源：`GET /api/organizations` 组织档案 + `GET /api/contributions` + `GET /api/wiki`）；**个人贡献排行走独立接口** `GET /api/contributor-contributions`（ADR-0004）。⚠️ 两个接口返回的 GitHub 数字**同为读时派生的生效归属值**（ADR-0017）：组织级按 `effectiveOrgId` 聚合账号级原子事实、全覆盖组织档案（13 桶，未命中记 0），个人级追加 `effectiveOrgId` / `orgSource` / `personId`，故「组织级 ≡ 个人级求和」在前端天然成立（`repos` 除外，见下）：
+**GitHub 视图明细表与组织贡献分布共用同一份行数据**（前端按 `orgId` 合并三源：`GET /api/organizations` 组织档案 + `GET /api/contributions` + `GET /api/wiki`）；**个人贡献排行走独立接口** `GET /api/contributor-contributions`（ADR-0004）。⚠️ 两个接口返回的 GitHub 数字**同为读时派生的生效归属值**（ADR-0017）：组织级按 `effectiveOrgId` 聚合账号级原子事实、全覆盖组织档案（未命中记 0），个人级追加 `effectiveOrgId` / `orgSource` / `personId`，故「组织级 ≡ 个人级求和」在前端天然成立（`repos` 除外，见下）：
 
 - **明细表**：以组织档案为**底表**——缺省全部组织各占一行，应用组织筛选后仅保留所选组织（ADR-0002 决策 2）；无贡献记录的指标按 0 展示、更新时间与仓库数显示"—"，名称 / Logo / 官网以档案为准（ADR-0002）。档案接口失败时退回两源合并结果。「N 个仓库」取 `github.repos`——组织级为桶内账号 `github.repoIds` 的**并集大小**（去重数，**不是**各账号求和；ADR-0017 决策 15），故各组织该列相加会大于采集范围内的仓库总数（13），属预期。
 - **组织贡献分布**：在行数据上按 `github.commits` 计算各组织占比（口径见本节末段，ADR-0013）。

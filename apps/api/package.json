@@ -24,6 +24,7 @@
     "migrate:github-events-v2": "node scripts/bump-github-events-schema.mjs",
     "identity:check": "node scripts/identity-check.mjs",
     "person:check": "node scripts/person-check.mjs",
+    "check:organizations": "node scripts/check-organizations.mjs",
     "smoke": "node scripts/smoke.mjs"
   },
   "dependencies": {

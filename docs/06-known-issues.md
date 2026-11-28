@@ -18,7 +18,7 @@
 
 ## 1. 组织档案 `aliases` 覆盖率为 0（运营决定暂不处理）
 
-13 条档案的 `aliases.github` / `aliases.confluence` **全部为空**，而 `aliases` 是归属判定（`07 §3.2`）的第一优先级信号——该信号当前完全空转，归属 100% 依赖 `emailDomains` 兜底（12/13 条已配，仅伪组织 `unattributed` 为空，符合预期；v1.24 新增的 `unicom` 已配 `chinaunicom.cn` / `chinaunicom.com`）。
+全部真实组织档案的 `aliases.github` / `aliases.confluence` **全部为空**，而 `aliases` 是归属判定（`07 §3.2`）的第一优先级信号——该信号当前完全空转，归属 100% 依赖 `emailDomains` 兜底（仅伪组织 `unattributed` 未配，符合预期；`unicom` 已配 `chinaunicom.cn` / `chinaunicom.com`）。
 
 之所以可安全延后：该缺口**不会静默失真**。`confluence-collector.service.ts:879` 每轮采集都会打印告警「`aliases.confluence` 全部为空：本轮全部计数将归入『独立开发者』」。若日后独立开发者数异常偏高，先查这条告警。
 

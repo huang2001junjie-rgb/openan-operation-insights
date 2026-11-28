@@ -1,7 +1,7 @@
 {
   "version": "v0",
   "schemaVersion": 1,
-  "updatedAt": "2026-10-27",
+  "updatedAt": "2026-11-28T08:29:35Z",
   "data": [
     {
       "orgId": "lfn",
@@ -17,7 +17,7 @@
       "emailDomains": [
         "lfnetworking.org"
       ],
-      "displayOrder": 120,
+      "displayOrder": 9998,
       "description": ""
     },
     {
@@ -210,6 +210,60 @@
       "description": ""
     },
     {
+      "orgId": "eastcom",
+      "name": "Eastcom",
+      "logoUrl": "/logos/eastcom_software.png",
+      "homepageUrl": "https://www.cetc.com.cn/zdkdftx/1774763/1774768/dxrj/index.html",
+      "type": "participant",
+      "tags": [],
+      "aliases": {
+        "github": "",
+        "confluence": ""
+      },
+      "emailDomains": [
+        "eastcom-sw.com"
+      ],
+      "joinedAt": "2026-11-18T10:24:17Z",
+      "displayOrder": 130,
+      "description": "Provides Agentic AI products for telecom operators; uses OpenAN and A2A-T to enable multi-agent OSS collaboration."
+    },
+    {
+      "orgId": "cantone",
+      "name": "Cantone",
+      "logoUrl": "/logos/cantone.png",
+      "homepageUrl": "https://www.gdcattsoft.com/index",
+      "type": "participant",
+      "tags": [],
+      "aliases": {
+        "github": "",
+        "confluence": ""
+      },
+      "emailDomains": [
+        "gdcattsoft.com"
+      ],
+      "joinedAt": "2026-11-23T06:58:01Z",
+      "displayOrder": 140,
+      "description": "Plans to build domain-specific AI agents with the OpenAN Agent Framework and adopt A2A-T for cross-domain multi-agent collaboration."
+    },
+    {
+      "orgId": "maroc-telecom",
+      "name": "Maroc Telecom",
+      "logoUrl": "/logos/maroc-telecom.jpg",
+      "homepageUrl": "https://www.iam.ma",
+      "type": "participant",
+      "tags": [],
+      "aliases": {
+        "github": "",
+        "confluence": ""
+      },
+      "emailDomains": [
+        "iam.ma"
+      ],
+      "joinedAt": "2026-11-26T21:14:22Z",
+      "displayOrder": 150,
+      "description": "Moroccan operator running a multi-vendor network; evaluating OpenAN A2A-T components in TM Forum's Agent-to-Agent Catalyst."
+    },
+    {
       "orgId": "unattributed",
       "name": "独立开发者",
       "logoUrl": "",
@@ -223,7 +277,7 @@
         "confluence": ""
       },
       "emailDomains": [],
-      "displayOrder": 130,
+      "displayOrder": 9999,
       "description": "未归属到任何组织的独立贡献者聚合（伪组织），用于首页卡片墙与外部开发者计数。"
     }
   ]

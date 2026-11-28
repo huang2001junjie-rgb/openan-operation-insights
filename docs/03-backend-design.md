@@ -434,7 +434,7 @@ export interface JsonRepository<T> {
 | 文件 | 承载实体 | 写入频率 | 规模预估 | 读路径 |
 | --- | --- | --- | --- | --- |
 | `data/home.json` | `HomeSummary`（首页指标 + `nextSummitId`；**无** `externalDeveloperCount`） | 极低 | 1 条记录 | ✅ `HOME_METRIC_PORT` |
-| `data/organizations.json` | `Organization[]` | 低 | 数十条（现 13） | ✅ `ORGANIZATION_PORT` + 派生的桶全集 |
+| `data/organizations.json` | `Organization[]` | 低 | 数十条 | ✅ `ORGANIZATION_PORT` + 派生的桶全集 |
 | **`data/github-events.json`** | `GithubContributionEvent[]`（事件明细，**GitHub 侧唯一原子事实**；`schemaVersion` **1**） | 每轮采集追加 / 全量替换 | 现 798 条（618 PR + 180 Issue），随时间线性增长 | ✅ 账号级 / 组织级 / 仓库级三段全部派生自它 |
 | `data/github-accounts.json` | `GithubAccount[]`（**账号档案**：展示名 / 头像 / `githubId` / 采集口径 `orgId` + 指标快照） | 低 | 数十条（现 40） | 🟡 只取展示与归属字段；`github` 指标与 `repoIds` 是**基线快照**（见 06 §2） |
 | `data/github-organizations.json` | `OrganizationContribution[]`（**基线快照**） | 低（阶段三为定时采集） | 现 4 桶 | ⛔ **接口不读**（ADR-0017 后读路径改事件派生） |

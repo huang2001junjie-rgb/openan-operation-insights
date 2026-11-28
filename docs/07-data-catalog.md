@@ -32,18 +32,18 @@ flowchart LR
 
 | 编号 | 数据 | 一句话描述 | 状态 | 采集方式 |
 | --- | --- | --- | --- | --- |
-| H1 | 伙伴单位数 `partnerCount` | 首页卡片指标。**口径已定**：组织档案中 `type !== 'individual'` 者（= TSC 成员单位 + 参与单位 + 运营单位，**含 LFN**，运营 2026-10-26 裁定），现为 `12`（v1.24 新增参与单位 China Unicom `unicom`，ADR-0016），与组织墙实时在榜数一致 | ✅ | 人工维护（目标自动聚合） |
+| H1 | 伙伴单位数 `partnerCount` | 首页卡片指标。**口径已定**：组织档案中 `type` 为 `tsc` / `participant` 者（TSC 成员单位 + 参与单位）；**不含运营单位（LFN）与独立开发者**——二者单列在「其他」区块。具体取值以档案实际条数为准（`npm run check:organizations` 校验） | ✅ | 人工维护（目标自动聚合） |
 | H2 | 独立开发者数 `externalDeveloperCount` | **生效归属**为伪组织 `unattributed` 且**非机器人**的 GitHub 账号数（**字段名沿用旧称**，对外文案已统一为「独立开发者」）。⚠️ 自 ADR-0017 起**不再落盘** `home.json`（`schemaVersion` 1 → 2），改为每请求读时派生 | ➖ | 派生（**P9 事件明细** + P2 账号档案 + P6 认领边 + P5 自然人） |
 | H3 | 社区峰会场次 `summitCount` | 峰会与全体峰会的累计场次 | ✅ | 人工维护（目标聚合 `summits.json`） |
 | H4 | 应用案例数 `useCaseCount` | 社区沉淀并通过评审的可运行案例数 | ✅ | 人工维护（**缺底层清单**） |
 | H5 | 下一次峰会 `nextSummit` | 尚未结束、`endDate` 最晚的一场峰会 | ➖ | 派生（`home.nextSummitId` → `summits.json`） |
-| H6 | 贡献组织卡片墙 | 全量组织按**展示顺序 `displayOrder`**（运营人工排位，ADR-0016）排列，卡片直出代码贡献量（commits）/ Confluence 贡献量（编辑量）与各维度 top3 贡献者；两项均为 0 显示「暂无贡献」。⚠️ 两项贡献量与 top3 归属**均按生效归属读时派生**（ADR-0017），top3 已排除机器账号 | ➖ | 派生（P1 组织档案 + **P9 事件明细**/A7 账号级原子事实 + P2 档案 + P6 认领边） |
+| H6 | 贡献组织 / 其他卡片墙 | 两个平行区块：**贡献组织** = `tsc` / `participant`，**其他** = `operation`（LFN）/ `individual`（独立开发者）。两区块均按**展示顺序 `displayOrder`**（运营人工排位，ADR-0016）排列，卡片直出代码贡献量（commits）/ Confluence 贡献量（编辑量）与各维度 top3 贡献者；两项均为 0 显示「暂无贡献」。⚠️ 两项贡献量与 top3 归属**均按生效归属读时派生**（ADR-0017），top3 已排除机器账号；「其他」不计入 H1 伙伴单位数 | ➖ | 派生（P1 组织档案 + **P9 事件明细**/A7 账号级原子事实 + P2 档案 + P6 认领边） |
 
 ### 1.2 社区活跃度 `/activity`
 
 | 编号 | 数据 | 一句话描述 | 状态 | 采集方式 |
 | --- | --- | --- | --- | --- |
-| A1 | 组织 GitHub 贡献明细 | 各组织的已合并 PR、PR 内提交、Issue、代码量与参与仓库数。⚠️ 自 ADR-0017 起组织级**不读** `github-organizations.json`（该文件降级为基线快照），而是由 **GitHub 事件明细（P9）**派生的账号级按**生效归属**求和读时派生，**全覆盖** 13 个组织桶 | ✅ | 外部 API（GitHub GraphQL）落**事件级明细**；组织级派生 |
+| A1 | 组织 GitHub 贡献明细 | 各组织的已合并 PR、PR 内提交、Issue、代码量与参与仓库数。⚠️ 自 ADR-0017 起组织级**不读** `github-organizations.json`（该文件降级为基线快照），而是由 **GitHub 事件明细（P9）**派生的账号级按**生效归属**求和读时派生，**全覆盖**组织档案桶 | ✅ | 外部 API（GitHub GraphQL）落**事件级明细**；组织级派生 |
 | A2 | 个人贡献排行 | 以 GitHub 账号为维度、带协作指标的个人贡献者（含独立开发者）；⚠️ 出参的 `github` 指标由**事件明细（P9）**派生，展示字段取 P2 账号档案（档案缺失时用事件 `author` 快照兜底合成），追加读时派生的 `effectiveOrgId` / `orgSource` / `personId`，**机器账号不在结果中**（ADR-0017 决策 5） | ✅ | 事件明细派生 + 生效归属派生 |
 | A3 | Confluence 成果（需求 / 议题分享） | 各组织在 Confluence 的需求数（需求页 `Contacts` 列的 @）与议题分享次数（会议纪要 `Agenda` 段的 @，按期去重）；归属为**生效归属**（人工认领优先，ADR-0010）。⚠️ **恒为全量口径**：不受 A6 区间影响——该侧无时间维度明细（原始抓取的 53 页虽跨 `2026-05-29` ～ `2026-09-22`，但页级时间**未落成事实**），补上 Confluence 事件级事实后才能参与区间筛选（遗留债，见 §4 / ADR-0018 决策 5） | ✅ | 外部 API（Confluence CQL + 正文） |
 | A4 | 组织贡献分布（环形图） | 按组织提交数（`github.commits`）计算的占比，**列出全部参与组织**（不再并入「其他」）；Confluence 视图下按 `requirements` | ➖ | 派生（复用 A1 / A3） |
@@ -95,10 +95,10 @@ flowchart LR
 ### 2.1 首页 `/`
 
 **H1 伙伴单位数 `partnerCount`**
-- 状态：✅ **口径已定**（2026-10-26 运营裁定），值已与组织墙收敛；仍为人工维护，自动聚合待补。
+- 状态：✅ **口径已定（v1.43 修订）**：TSC 成员单位 + 参与单位（`type` 为 `tsc` / `participant`），**不含运营单位 LFN 与独立开发者**；仍为人工维护，自动聚合待补。
 - 来源：`data/home.json` → `data.partnerCount`（`MetricValue`：`value`/`unit`/`delta`/`deltaDirection`）。
-- 归类：`organizations.json` 中 `type !== 'individual'` 的档案数 = **12**（`tsc` ×8 + `participant` ×3 + `operation` ×1；v1.24 新增参与单位 China Unicom `unicom`，ADR-0016），与首页组织墙「共 N 家组织在榜」的实时统计**同源同值**。**含 LFN**（Linux Foundation Networking，`type = 'operation'`）——运营 2026-10-26 裁定其计入组织；同日另裁定其归类由 `tsc` 改为 `operation`，但**口径只排除伪组织 `individual`、与业务类别无关**，故归类变化不影响计数结论（v1.21 时为 `11`，v1.24 起为 `12`）。另一候选口径「仅 `type = 'tsc'`」未采纳（该值现为 8）。
-- 历史：原定义「`type=partner` 的档案数」已随枚举迁移失效（`partner` 从来不在生效枚举内，见 04 §3.1 与 `validators.ts` 的 `ORGANIZATION_TYPES`）。`home.json` 曾长期手工填 `10`，其口径为「12 条档案 − LFN − 独立开发者」，导致首页**同一屏**上卡片写「伙伴单位 10 家」、组织墙写「共 11 家组织在榜」，两个数字直接打架。2026-10-26 判定为**手工值错、实时统计对**，已将 `value` 改为 `11` 并同步 `updatedAt`；`organizations.json` 未作任何改动。裁定过程与被作废的「移出档案」方案见 `README §9` v1.19，档案侧结论见 §2.5 P1。
+- 归类：`organizations.json` 中 `type` 为 `tsc` / `participant` 的档案数，与首页「贡献组织」区块右侧计数**同源同值**；`operation`（LFN）与 `individual`（独立开发者）单列在「其他」区块，均不计入本值。**LFN 不再计入**——2026-10-26 曾裁定其按 `type !== 'individual'` 计入，v1.43 按运营要求改为「LFN 与独立开发者单独列出，算作其他，跟贡献组织平行」，`partnerCount` 相应从 15 改为 14。`delta`/`deltaDirection` 仍为人工值（当前 `3`/`up`，对应三家新参与单位）。
+- 历史：原定义「`type=partner` 的档案数」已随枚举迁移失效（`partner` 从来不在生效枚举内，见 04 §3.1 与 `validators.ts` 的 `ORGANIZATION_TYPES`）。`home.json` 曾长期手工填 `10`，其口径为「12 条档案 − LFN − 独立开发者」，导致首页**同一屏**上卡片写「伙伴单位 10 家」、组织墙写「共 11 家组织在榜」，两个数字直接打架。2026-10-26 判定为**手工值错、实时统计对**，已将 `value` 改为 `11` 并同步 `updatedAt`；`organizations.json` 未作任何改动。裁定过程与被作废的「移出档案」方案见 `README §9` v1.19，档案侧结论见 §2.5 P1；v1.43 的「其他」分区见 `README §9` v1.43。
 - 未实现需补：① 增加聚合任务把计数自动回写 `home.json.partnerCount.value`——口径已定，**不再有前置阻塞**；② `delta`/`deltaDirection` 需基于历史快照（`data/.snapshots/`）算环比，否则只能人工填（当前 `3`/`up` 为运营手工值，本轮未调整）。
 - ⚠️ **实现 ② 时的硬约束**：历史快照中仍存**已退休**的 `Organization.type` 枚举——`data/.snapshots/20260921-185138` 与 `pre-contributor-rerun` 两份 `organizations.json` 各有 10 处 `partner` / `external` / `community`。这些快照是历史备份，**刻意不改写**（改写等于伪造历史；该目录由 `JsonRepository` 写入、运行时从不回读校验，全库仅 `collector-check.mjs:112` 将其列为「跳过的备份目录」）。因此环比聚合代码**不得**用 `isOrganizationArray` 校验历史快照，否则会因退休枚举触发 `validators.ts` 的启动期 fail-fast。
 
@@ -131,12 +131,12 @@ flowchart LR
 - 归类：`isUpcoming` 一律按 `endDate >= 当前时间` **动态重算**，即「未结束」而非「未开始」。
 - 未实现需补：无需；只需运营保证 `summits.json` 持续录入未来峰会。
 
-**H6 贡献组织卡片墙**
+**H6 组织墙（贡献组织 / 其他）**
 - 状态：➖ 派生。
 - 来源：`organizations.json`（P1，全量档案，含展示顺序字段 `displayOrder`）+ **GitHub 侧原子事实** `github-events.json`（P9，事件明细）+ 账号档案 `github-accounts.json`（P2，只取展示与归属字段）+ **Confluence 侧原子事实** `confluence-accounts.json`（A7）+ 认领边 `identity-claims.json`（P6）+ 自然人 `persons.json`（P5）。⚠️ 自 ADR-0017 起**不再读**组织级落盘文件（`github-organizations.json` / `confluence-organizations.json` 均已降级为基线快照）：两项贡献量按**生效归属**求和读时派生，top3 同样按 `effectiveOrgId` 分桶。⚠️ 故 `scope=contributing` 在事件文件缺失 / 损坏时报 `50001`（`scope=all` 只读档案、不受影响），前端组织墙整卡失败（04 §5.3.2）。
-- 口径（v1.24 修订，ADR-0016；v1.25 归属口径修订，ADR-0017）：展示**全部**组织（含零贡献），按运营人工指定的**展示顺序 `displayOrder`** 升序排列，同值/缺失者排最后并按名称升序（单一实现 `common/org-order.ts` 的 `byDisplayOrder` / `sortOrganizations`，组织列表与两侧派生投影共用）；卡片直出**代码贡献量**（`github.commits`）与 **Confluence 贡献量**（`confluence.edits` 编辑量）及**各维度 top3 贡献者**（GitHub 按 `commits`、Confluence 按 `edits` 降序，服务端聚合随 `GET /api/organizations?scope=contributing` 一次下发）；两项指标均为 0 的组织渲染为「暂无贡献」。原「综合贡献分」降序、高/中/低活跃徽章与 `computeScore` 已退役（见 §3.3 存档）。
-- **全覆盖派生的直接收益**（ADR-0017 决策 9 / 10）：组织级投影覆盖档案全部 13 个桶（未命中记 0），故「组织级 ≡ 账号级按生效归属求和」由**函数形状**保证，`lfn` 卡片不可能再出现「`commits = 0` 但 top3 有人」的自相矛盾（修复前 `lfn` 根本不在落盘文件的 4 个桶里）。实测（2026-10-30 全量，798 条事件）：`huawei` **1578** commits、`cmcc` **148**、`unattributed` **58**、`lfn` **25**、`zte` **4**，其余 **8** 个桶为 0，合计恒为 **1813**；同一批事件按仓库维度求和（A9）亦为 **1813**，「组织级 ≡ 账号级 ≡ 仓库级」三段恒等已用真实数据核过。
-- 独立开发者卡片：未归属贡献者以伪组织 `unattributed`（`type=individual`）参与展示，人数取 H2（读时派生，**10** 人），top3 取该桶内前三（已排除机器账号，故不再出现 `dependabot`）；该伪组织**不计入** H1 伙伴单位数——组织墙「共 N 家组织在榜」按 `type !== 'individual'` 实时统计（`HomePage.tsx`）。
+- 口径（v1.24 修订，ADR-0016；v1.25 归属口径修订，ADR-0017；v1.43 分区块）：前端按 `type` 分成两个平行区块——**贡献组织**（`tsc` / `participant`）与**其他**（`operation` / `individual`）；两区块均展示全量成员（含零贡献），按运营人工指定的**展示顺序 `displayOrder`** 升序排列，同值/缺失者排最后并按名称升序（单一实现 `common/org-order.ts` 的 `byDisplayOrder` / `sortOrganizations`，组织列表与两侧派生投影共用）；卡片直出**代码贡献量**（`github.commits`）与 **Confluence 贡献量**（`confluence.edits` 编辑量）及**各维度 top3 贡献者**（GitHub 按 `commits`、Confluence 按 `edits` 降序，服务端聚合随 `GET /api/organizations?scope=contributing` 一次下发）；两项指标均为 0 的组织渲染为「暂无贡献」。原「综合贡献分」降序、高/中/低活跃徽章与 `computeScore` 已退役（见 §3.3 存档）。
+- **全覆盖派生的直接收益**（ADR-0017 决策 9 / 10）：组织级投影覆盖档案全部桶（未命中记 0），故「组织级 ≡ 账号级按生效归属求和」由**函数形状**保证，`lfn` 卡片不可能再出现「`commits = 0` 但 top3 有人」的自相矛盾（修复前 `lfn` 根本不在落盘文件的 4 个桶里）。实测（2026-10-30 全量，798 条事件）：`huawei` **1578** commits、`cmcc` **148**、`unattributed` **58**、`lfn` **25**、`zte` **4**，其余桶为 0，合计恒为 **1813**；同一批事件按仓库维度求和（A9）亦为 **1813**，「组织级 ≡ 账号级 ≡ 仓库级」三段恒等已用真实数据核过。
+- 独立开发者卡片：未归属贡献者以伪组织 `unattributed`（`type=individual`）参与「其他」区块展示，人数取 H2（读时派生，**10** 人），top3 取该桶内前三（已排除机器账号，故不再出现 `dependabot`）；该伪组织与 LFN（`type=operation`）均**不计入** H1 伙伴单位数——「贡献组织」区块按 `tsc` / `participant` 实时统计，「其他」区块按 `operation` / `individual` 统计（`HomePage.tsx`）。
 - 未实现需补：① `displayOrder` 为人工维护字段，新增档案未填即落末位（按名称升序），排位变更无审计痕迹（依赖 git 历史）；② ~~top3 未排除机器账号~~ → **已于 ADR-0017 关闭**：`isBotAccount` 纯函数三信号并集（`githubId === 0` / 头像含 `avatars.githubusercontent.com/in/` / login 匹配 `/bot/i`），无需配置名单；但判定是**启发式**，若出现误判仍需落 `data/bot-accounts.json`（ADR-0017 遗留债 3）。实测事件派生出 **40** 个账号视图中**只有 `dependabot` 命中**（事件里其 `githubId` 为 `null`、派生兜底归一为 `0`，头像 `avatars.githubusercontent.com/in/29110`、login 含 `bot`，三信号同时命中）；启发式的残余风险是「人类账号 login 含 bot」或「App 头像但应计入」会误判，届时才落名单。
 
 ### 2.2 社区活跃度 `/activity`
@@ -156,8 +156,8 @@ flowchart LR
   | `github.linesChanged` | 代码量 | **PR 级** `additions + deletions` 累加，**不过滤文件类型** |
   | `github.repos` | 参与仓库数 | **去重数**：一律取**事件的 `repository` 字段并集大小**——组织级 = 该生效归属桶内所有账号出现过的仓库并集；账号级 = 该账号出现过的仓库并集（`repoIds.length`）。ADR-0017 决策 15 的**并集口径不变**，变的只是来源：由落盘清单 `github.repoIds` 换成事件字段（事件本身就是「谁在哪个仓库做过什么」，去重语义天然成立）。⚠️ 它是「组织级 ≡ 账号级求和」恒等式的**唯一例外**——求和会把跨账号共用的仓库重复计数（历史实测 `huawei` 曾显示 51，而采集范围内仓库总数只有 **13**）；并集口径下现测 `huawei` **13**（全部仓库都有华为账号参与）、`unattributed` **9**、`lfn` **6**、`cmcc` **3**、`zte` **1** |
 
-- 派生规则（ADR-0017 决策 2 / 9 / 10 / 11 / 15）：`pullRequests` / `commits` / `issues` / `linesChanged` **按生效归属求和**，`repos` **取并集**；桶**全覆盖**组织档案（现 13 个，未命中记 0，故 `orgCount` 恒为档案条数）；桶序 = `displayOrder`（`common/org-order.ts`，派生层不二次排序）；`updatedAt` 取**事件文件 `github-events.json` 的信封时间戳**（`JsonContributionProvider` 把事件信封的 `updatedAt` 直接传给 `deriveOrganizationContributions`）——⚠️ 不再取 `github-accounts.json` 的时间戳，账号档案已退出 GitHub 侧读路径的量来源；机器账号的**量计入**其生效归属桶（仅人物口径排除）。现测总量：`pullRequests` **618** / `commits` **1813** / `issues` **180** / `linesChanged` **1445781**（798 条事件：618 PR + 180 Issue，覆盖 13 个仓库）。
-- ⚠️ **区间口径**（ADR-0018，见 A6）：`from` / `to` 经唯一谓词 `filterEventsByRange` 在 `deriveGithubFromEvents` **之前**切一刀，五项均在区间内重算（`repos` 仍是并集，但并集范围收缩到区间内出现过的仓库）；缺省 ≡ 全量口径。桶仍**全覆盖** 13 个组织——区间内无事件的组织记 0 值桶，**不消失**（与 A2 / A9 的「行收缩」不同：组织级是枚举桶，另两段是聚合结果）。上面那组现测总量是**全量口径**下的值。
+- 派生规则（ADR-0017 决策 2 / 9 / 10 / 11 / 15）：`pullRequests` / `commits` / `issues` / `linesChanged` **按生效归属求和**，`repos` **取并集**；桶**全覆盖**组织档案（未命中记 0，故 `orgCount` 恒为档案条数）；桶序 = `displayOrder`（`common/org-order.ts`，派生层不二次排序）；`updatedAt` 取**事件文件 `github-events.json` 的信封时间戳**（`JsonContributionProvider` 把事件信封的 `updatedAt` 直接传给 `deriveOrganizationContributions`）——⚠️ 不再取 `github-accounts.json` 的时间戳，账号档案已退出 GitHub 侧读路径的量来源；机器账号的**量计入**其生效归属桶（仅人物口径排除）。现测总量：`pullRequests` **618** / `commits` **1813** / `issues` **180** / `linesChanged` **1445781**（798 条事件：618 PR + 180 Issue，覆盖 13 个仓库）。
+- ⚠️ **区间口径**（ADR-0018，见 A6）：`from` / `to` 经唯一谓词 `filterEventsByRange` 在 `deriveGithubFromEvents` **之前**切一刀，五项均在区间内重算（`repos` 仍是并集，但并集范围收缩到区间内出现过的仓库）；缺省 ≡ 全量口径。桶仍**全覆盖**组织档案——区间内无事件的组织记 0 值桶，**不消失**（与 A2 / A9 的「行收缩」不同：组织级是枚举桶，另两段是聚合结果）。上面那组现测总量是**全量口径**下的值。
 - 落盘策略（基线快照）：`github-organizations.json` 以 `orgId` 为唯一键；`full` 整体替换、`incremental` 在既有基线上叠加（仓库集合由 `.sync-state.json` 的 `orgRepos` 求并集，集合缺失时退化到已入库计数 `repoFloor`），保证幂等、不清零。⚠️ **账号级**自 v2 起仓库集合随业务文件自持（`github.repoIds`），增量基线由 `buildContributorSeed` 直接从中恢复，**不再依赖** `personRepos`。
 - 统计范围：限定 `GITHUB_ORGS` 下公开仓库，可再用 `GITHUB_REPOS` 白名单收窄。
 - 未实现需补：① 范围配置目前依赖 `.env`；若需多环境共享口径，建议纳入受版本管理的配置；② 基线快照与派生的**漂移告警尚未实现**（ADR-0017 遗留债 2），当前只能靠 `collector-check.mjs` 离线比对。2026-10-30 实测漂移已量化：快照 `github-organizations.json` 只有 4 个桶（`huawei` 1504 / `cmcc` 148 / `unattributed` 157 / `zte` 4），而生效归属派生给出 13 个桶（`huawei` **1578** / `cmcc` 148 / `unattributed` **58** / `lfn` **25** / `zte` 4）。差异**总量守恒**（两侧合计均 1813），纯属桶间归属搬家，可拆成两部分：**认领边搬家 70 commits**（`unattributed → huawei` 45，来自 `wangyanlin1996` 40 + `eiedty` 5；`unattributed → lfn` 25，来自 `wrathwolf`）+ **快照自身归属解析与账号档案不一致 29 commits**（`huang2001junjie-rgb`：快照记 `unattributed`、档案 `orgId` 为 `huawei`）。前者是设计使然（生效归属**就该**盖过采集口径），后者才是需要告警的真漂移。
@@ -167,7 +167,7 @@ flowchart LR
 - 采集：外部 API —— 采集器逐条落**事件**（一条 = 一个已合并 PR 或一条 Issue，幂等键 `kind + repository + number`）；同轮仍按 `githubId` / login 归并写账号档案的 `github` 指标（含 `repoIds`，`repos ≡ repoIds.length`，ADR-0017 决策 15），但那是快照、接口不读。
 - 口径：四项计数与 A1 **同源同一次遍历**（事件 → 账号级 → 组织级），故「个人之和 = 组织之和」由**函数形状**保证（`repos` 除外，组织级取并集，见 A1）；出参**追加**读时派生的 `personId` / `effectiveOrgId` / `orgSource`（`claim` / `collection` / `unattributed`；现测分布 **claim 16 / collection 13 / unattributed 11**）；**机器账号不在结果中**（现测 40 个账号视图 → 出参 **39** 条，只排掉 `dependabot`；其量仍计入 A1 的归属桶）；**只出现在事件里的账号才进榜**（有档案但本轮无事件者不出参，派生以事件为准）；**档案缺失兜底**：事件里有、账号档案里没有的 login 用事件 `author` 快照合成展示字段（`name` 缺失回落 login、`githubId` 缺失归一为 `0`、`orgId` 为 `null` ⇒ 走独立开发者兜底），现测该兜底**未触发**（40 个视图全部命中档案）。
 - 筛选/排序：`orgIds` 按 **`effectiveOrgId`** 匹配（认领优先；无认领且采集口径为空者落 `unattributed`），不再看账号级 `orgId`；**`repoIds` 任意组合**（`owner/repo` 全名，逗号分隔；缺省/空 ≡ 全选）——事件先按 `repository` 过滤再聚合，故账号指标与 `repoIds` 都在筛选范围内**重算**，`repos ≡ repoIds.length` 恒成立。排序在 **Service 层**（`ActivityService.listContributorContributions`）：默认按 `commits` 降序、`limit` 截断；派生层已按 `commits → pullRequests → issues → login` 稳定排序，故并列时保留该次序（前端再二次排序取 Top 8）。⚠️ 与 A1 的默认排序不同（A1 默认 `pullRequests`）。
-- ⚠️ **区间口径生效**（ADR-0018，见 A6）：`from` / `to` 经唯一谓词 `filterEventsByRange` 读时切片后再派生，故 `github` 五项与出参 `repoIds` 都在**区间内重算**；缺省 ≡ 全量口径。区间内无事件的账号**整行不出参**（榜单是枚举，不是桶——与 A1 恒全覆盖 13 桶不同），前端个人排行卡底部据此给出「按当前区间统计」提示。
+- ⚠️ **区间口径生效**（ADR-0018，见 A6）：`from` / `to` 经唯一谓词 `filterEventsByRange` 读时切片后再派生，故 `github` 五项与出参 `repoIds` 都在**区间内重算**；缺省 ≡ 全量口径。区间内无事件的账号**整行不出参**（榜单是枚举，不是桶——与 A1 恒全覆盖组织档案不同），前端个人排行卡底部据此给出「按当前区间统计」提示。
 - 未实现需补：`orgSource` 只有三值，无法说明采集口径命中的是 `alias` 还是 `emailDomain`（账号级无落盘 `orgSource`，Confluence 侧有；ADR-0017 遗留债 5）。
 
 **A3 Confluence 成果（需求 / 议题分享 / 编辑）**
@@ -238,7 +238,7 @@ flowchart LR
   | `updatedAt` | 时间戳 | 事件文件信封时间戳（与 A1 同源，非账号档案） |
 
 - 排序 / 筛选：排序与 `limit` 都在 **Provider 内**完成（`JsonRepoContributionProvider`）——排序字段跨 `github.*` 与顶层 `contributors` / `orgs`，Service 的通用排序不适用；默认 `commits` 降序，并列按 `repoId` 升序（`localeCompare`）保证稳定。⚠️ **刻意不接受** `repoIds`：行指标不随**仓库**筛选变化（选仓库只是**挑行**），前端客户端过滤即可，避免出现「筛掉某仓库后该仓库自己的数字也变了」的悖论。**`orgIds` 自 v1.41 起生效**：按生效归属把事件收窄到所选组织的账号后再聚合（不是只筛结果行），故选中单个组织时行与行指标都只含该组织。
-- ⚠️ **必须接受并跟随 `orgIds` / `from` / `to`**（ADR-0018 决策 6 + 2026-11-28 补记）：本端点与 A1 / A2 **同源于事件**，只让两段切片会让「组织级 ≡ 账号级 ≡ 仓库级求和」在同一页面上对不上——两个不同筛选的合计互不相等，正是 ADR-0017 花大力气消除的那类静默漂移。区间内无事件的仓库**整行不出现**（现 13 行是全量口径下的行数）；前端把 `orgIds` / `from` / `to` 纳入 **query key**，并把已勾选但当前筛选内无活动的仓库**保留为候选项**、标注「`<owner>` · 当前筛选内无活动」+ 页面琥珀色提示（失效筛选不静默消失，否则勾选状态会变成看不见的幽灵）。
+- ⚠️ **必须接受并跟随 `orgIds` / `from` / `to`**（ADR-0018 决策 6 + 2026-11-28 补记）：本端点与 A1 / A2 **同源于事件**，只让两段切片会让「组织级 ≡ 账号级 ≡ 仓库级求和」在同一页面上对不上——两个不同筛选的合计互不相等，正是 ADR-0017 花大力气消除的那类静默漂移。区间内无事件的仓库**整行不出现**（全量口径下的行数）；前端把 `orgIds` / `from` / `to` 纳入 **query key**，并把已勾选但当前筛选内无活动的仓库**保留为候选项**、标注「`<owner>` · 当前筛选内无活动」+ 页面琥珀色提示（失效筛选不静默消失，否则勾选状态会变成看不见的幽灵）。
 - **恒等式（三段互核）**：同一批事件下 **仓库级求和 ≡ 账号级求和 ≡ 组织级求和**；带 `orgIds` 时收窄为「**所选组织子集**的仓库四项合计 ≡ 同一子集的组织级合计」。2026-10-30 全量实测三段均为 `commits` **1813** / `pullRequests` **618** / `issues` **180** / `linesChanged` **1445781**（唯一非求和字段仍是 `repos`，见 A1）。现测前五行：`a2a-t-sdk-java`（497 commits / 165 PR / 19 Issue / 20 人 / 3 组织）、`workflow-engine-sdk-java`（319 / 62 / 30 / 3 人 / 2 组织）、`orchestration-center`（266 / 116 / 60 / 11 人 / 4 组织）、`a2a-t-sdk-python`（253 / 84 / 8 / 17 人 / 4 组织）、`registry-center`（113 / 46 / 33 / 12 人 / 3 组织）。
 - 未实现需补：① `orgs` 只给**数量**、不给组织清单——若前端要展示「哪些组织参与」需扩展出参（`RepoContribution` 增 `orgIds`，属契约变更，走 04 §6.1）；② 「按组织下钻到仓库」已由本端点的 `orgIds` 覆盖（v1.41），无需再借 A1 / A2 的 `repoIds` 组合查询。
 
@@ -311,11 +311,12 @@ flowchart LR
 - 状态：✅ 已实现（人工维护）。来源：`data/organizations.json`，由 `repositories.module.ts:71` 以**只读仓库**加载——采集器不会写回（`confluence-collector.service.ts:1130`「档案即真相」），故人工编辑不会被下轮采集覆盖。
 - 字段：`orgId`（主键）、`name`、`logoUrl`、`homepageUrl`、`type`、`tags`、`aliases`、`emailDomains`、`joinedAt`、`displayOrder`（v1.24 新增，展示顺序，见 04 §3.1 与 ADR-0016）、`description`。
 - 归类：`type ∈ {tsc, participant, operation, individual}`——`tsc` = TSC 成员单位、`participant` = 参与单位、`operation` = 运营单位（v1.21 新增，当前仅 `lfn`）、`individual` 仅供伪组织 `unattributed` 使用（哨兵值，非业务类别）。详见 §3.1 与 04 §3.1。`aliases`（多源别名）与 `emailDomains` 是 §3.2 归属判定的核心输入。
-- 当前分布（13 条）：`tsc` ×8 = `cmcc` / `huawei` / `orange` / `zte` / `ais` / `infosys` / `asiainfo` / `personal`；`participant` ×3 = `zain` / `inspur` / **`unicom`（China Unicom，v1.24 按运营排位名单新增，ADR-0016；`logoUrl` 暂为空、前端首字母色块降级）**；`operation` ×1 = `lfn`；`individual` ×1 = `unattributed`。
+- 当前分布按 `data/organizations.json` 的实际档案为准：`tsc` = TSC 成员单位（如 `cmcc` / `huawei` / `orange` / `zte` / `ais` / `infosys` / `asiainfo` / `personal`）；`participant` = 参与单位（如 `zain` / `inspur` / `unicom`）；`operation` = 运营单位（`lfn`）；`individual` 仅用于伪组织 `unattributed`。新增 / 移除组织后无需在本行维护具体条数。
 - **档案全部在册，无待移除项**（v1.19 裁定时 12 条；v1.24 起 13 条，含新增 `unicom`）：`lfn`（Linux Foundation Networking）与伪组织 `unattributed` 均**保留**。运营于 2026-10-26 裁定 `lfn` **计入组织**，据此 H1 `partnerCount` 的手工值由 `10` 修正为 **`11`**，与组织墙在榜数收敛。原拟「将 `lfn` 与 `unattributed` 一并**移出组织档案**」的方案**作废**：自然人 `casey-cain` 的 `orgId = "lfn"` 与 2 条认领边继续有效，无需另行指定归属；`unattributed` 撑起的独立开发者瓷砖（`OrganizationWall.tsx:188`）与「另有 N 位独立开发者」文案（`HomePage.tsx:121`）也无需改造。裁定过程见 `README §9` v1.19。
 - **`lfn` 归类变更（v1.21，同日）**：`type` 由 `tsc` 改为新增类别 **`operation`（运营单位）**，即 `lfn` **不再计为 TSC 成员单位**。此变更**不推翻** v1.19 的结论——`partnerCount` 口径是 `type !== 'individual'`，`operation` 同样计入，故仍为 **`11`**；`casey-cain` 的归属、2 条认领边、指派校验（`person.service.ts:257` 仅拒绝 `individual`）与组织花名册（`org-roster.service.ts:44` 同口径）全部不受影响。v1.19 当时以「其 `type` 本就是 `tsc`」作为计入理由，该**理由已被本条取代**（结论不变）。实际影响仅展示层**两处**：徽章文案「TSC 成员单位」→「运营单位」、配色紫 → 中性灰。`TYPE_WEIGHT` 中 `lfn` 的梯队虽由 0 降为 2，但**首页组织墙走 `scope=contributing`（当时按 `contributionScore` 降序，ADR-0001）不经过该权重表**，且当前前端无 `scope=all` 调用方，故**卡片顺序完全不变**。（⚠️ 本句的前提已随 **ADR-0016（v1.24）** 失效：`TYPE_WEIGHT` 与 `contributionScore` 双双退役，两个 scope 统一按 `displayOrder` 升序（单一实现 `common/org-order.ts`），`lfn` 现排 `displayOrder = 120`；结论「归类变更不影响顺序」仍成立，但理由换成「顺序只看 `displayOrder`」。）
+- **v1.43 口径再修订**：LFN 与独立开发者改为单列首页「其他」区块，`partnerCount` 只计 `type` 为 `tsc` / `participant` 的组织；上两段关于 LFN「计入」的结论仅保留为历史，当前口径以本条与 H1 正文为准。
 - 已知缺口（登记于 `06`，该文档只保留未解决项）：
-  - **`aliases` 覆盖率为 0**：13 条档案的 `aliases.github` / `aliases.confluence` **全部为空**，**采集口径**判定的第一优先级信号完全空转，当前 100% 依赖 `emailDomains` 兜底（12/13 条已配，仅 `unattributed` 为空，符合预期；v1.24 新增的 `unicom` 已配 `chinaunicom.cn` / `chinaunicom.com`）。**运营决定暂不处理**——该缺口不会静默失真：`confluence-collector.service.ts:879` 每轮采集都会打印告警「`aliases.confluence` 全部为空：本轮全部计数将归入『独立开发者』」。⚠️ 但该告警描述的是**采集口径**：Confluence 侧 23 个账号的 `orgSource` 确实全为 `unattributed`，而**生效归属**已被 22 条 `source=confluence` 认领边接管（实测只剩 1 个账号真落独立开发者，见 A3），故活跃页不再「全部归入独立开发者」；GitHub 侧同理（16 条 `source=github` 认领边，`orgSource` 分布 claim 16 / collection 13 / unattributed 11）。
+  - **`aliases` 覆盖率为 0**：全部真实组织的 `aliases.github` / `aliases.confluence` **全部为空**，**采集口径**判定的第一优先级信号完全空转，当前 100% 依赖 `emailDomains` 兜底（仅伪组织 `unattributed` 未配，符合预期；`unicom` 已配 `chinaunicom.cn` / `chinaunicom.com`）。**运营决定暂不处理**——该缺口不会静默失真：`confluence-collector.service.ts:879` 每轮采集都会打印告警「`aliases.confluence` 全部为空：本轮全部计数将归入『独立开发者』」。⚠️ 但该告警描述的是**采集口径**：Confluence 侧 23 个账号的 `orgSource` 确实全为 `unattributed`，而**生效归属**已被 22 条 `source=confluence` 认领边接管（实测只剩 1 个账号真落独立开发者，见 A3），故活跃页不再「全部归入独立开发者」；GitHub 侧同理（16 条 `source=github` 认领边，`orgSource` 分布 claim 16 / collection 13 / unattributed 11）。
 
 **P2 个人贡献者档案**
 - 状态：✅ 已实现（混合实体），⚠️ 但自事件明细（P9）上线后**降级为「账号档案」**：读路径只取**展示与归属字段**（`name` / `avatarUrl` / `githubId` / 采集口径 `orgId`），其 `github` 指标与 `repoIds` **不再参与任何读路径**（仅作基线快照，供漂移比对 / 审计）。来源：`data/github-accounts.json`（信封 `schemaVersion` **2**；v1 → v2 的变更是 `github` 下新增**必填** `repoIds`，ADR-0017 决策 15）；现测 **40** 条，全部带 `github` 指标与 `repoIds`。
@@ -335,7 +336,7 @@ flowchart LR
 - ⚠️ 两个字段自 ADR-0017（v1.25）起语义收敛：
   - `personRepos`（login → 仓库全名集合）降级为**审计 / 一次性回填来源**——账号级仓库集合已随业务文件自持（`github.repoIds`，`schemaVersion` 2），增量基线不再读它，故**删掉状态文件也不会让个人 `repos` 退化**；回填脚本 `backfill-github-repo-ids.mjs` 用它补齐存量 v1 数据（决策 15）。
   - `unattributedLogins` 是「未经认领 / 别名归属的**采集待办清单**」，其条数（现 **17**）**不等于**首页独立开发者人数（H2，现 **10**）——后者按**生效归属**判定，其中 6 个账号已被认领到有归属的自然人、1 个是机器账号（见 H2）。
-- 组织维度的 `orgRepos` 仍是**增量并集的唯一来源**（`github-organizations.json` 只存计数，集合缺失时退化到 `repoFloor`），未随决策 15 改变；现测 `orgRepos` 只有 **4** 个键（= 基线快照的 4 个桶，非 13 个组织）、`personRepos` **40** 个键（= 账号条数）。
+- 组织维度的 `orgRepos` 仍是**增量并集的唯一来源**（`github-organizations.json` 只存计数，集合缺失时退化到 `repoFloor`），未随决策 15 改变；现测 `orgRepos` 只有 **4** 个键（= 基线快照的 4 个桶，非组织全集）、`personRepos` **40** 个键（= 账号条数）。
 - 现测运行态（2026-10-30 全量）：`lastMode = full`、`status = success`、`recordCount = 798`（与事件条数一致）、`rateLimitRemaining = 4944`；`lastSyncAt` 与事件文件 `updatedAt` 相差约 1 分钟（前者是本轮采集**起点**游标，后者是落盘时刻）。
 - 未实现需补（可选）：`unattributedLogins` 目前只落盘、无界面；建议在运营侧建立「未归属登录名 → 组织」补录流程，闭环提高归属率。
 
@@ -399,11 +400,11 @@ flowchart LR
 | --- | --- | --- |
 | `tsc` | TSC 成员单位（进入技术指导委员会的单位） | ✅（H1） |
 | `participant` | 参与单位（参与社区共建、未进入 TSC 的单位） | ✅（H1） |
-| `operation` | 运营单位（v1.21 新增；当前仅 `lfn`） | ✅（H1） |
+| `operation` | 运营单位（v1.21 新增；当前仅 `lfn`） | ❌（H1 不计入；单列「其他」） |
 | `individual` | **伪组织** `unattributed` 专用的哨兵值，非业务类别；不参与任何组织计数 | ❌ |
 
-> 当前档案分布（`data/organizations.json`，13 条）：`tsc` ×8、`participant` ×3（v1.24 新增 `unicom`）、`operation` ×1、`individual` ×1。前端 Badge 文案见 `apps/web/src/components/ui/Badge.tsx` 的 `TYPE_LABEL`（仅 `tsc` 用紫色强调，其余中性灰）；**v1.24 起组织类型不再参与排序**——全站按 `displayOrder` 展示顺序排列（ADR-0016，原 `TYPE_WEIGHT` 权重表已删除）。
-> 前三类为真实组织类别，在**所有计数口径上完全等价**（各处一律写作 `type !== 'individual'`）；差异仅体现在徽章文案与配色。
+> 当前档案分布以 `data/organizations.json` 的实际内容为准（类型枚举见上）：`tsc`、`participant`、`operation`、`individual` 四类，具体条数不在此处固化。前端 Badge 文案见 `apps/web/src/components/ui/Badge.tsx` 的 `TYPE_LABEL`（仅 `tsc` 用紫色强调，其余中性灰）；**v1.24 起组织类型不再参与排序**——全站按 `displayOrder` 展示顺序排列（ADR-0016，原 `TYPE_WEIGHT` 权重表已删除）。
+> 前三类为真实组织类别；**H1 伙伴单位数只计 `tsc` / `participant`**，`operation`（LFN）与 `individual` 单列「其他」。其余组织计数口径（如组织花名册）仍按 `type !== 'individual'`；差异还体现在徽章文案与配色。
 > ⚠️ 枚举受 `apps/api/src/repositories/validators.ts` 的 `ORGANIZATION_TYPES` **启动期 fail-fast 校验**：写入表外取值会导致后端拒绝加载**整份**组织档案。**扩展枚举须同步 5 处**（含 `TYPE_LABEL` 全覆盖映射，漏改即 TS 编译失败；v1.23 及以前的第 6 处 `TYPE_WEIGHT` 已随 ADR-0016 删除），完整清单见 04 §3.1 `type` 行。
 
 ### 3.2 贡献归属判定（优先级从高到低）
@@ -414,7 +415,7 @@ GitHub 归属自 ADR-0017（v1.25）起与 Confluence 侧同构，也是**两层
 
 以下 1–3 为**采集口径**（命中即 `orgSource='collection'`，无法再区分是别名还是邮箱命中——账号级无落盘 `orgSource`，ADR-0017 遗留债 5）：
 
-1. **登录名别名**：`Organization.aliases.github` 与贡献者 login（小写）精确匹配（⚠️ 当前 13 条档案的 `aliases.github` **全为空**，该级空转，见 P1 已知缺口）；
+1. **登录名别名**：`Organization.aliases.github` 与贡献者 login（小写）精确匹配（⚠️ 当前全部真实组织的 `aliases.github` **全为空**，该级空转，见 P1 已知缺口）；
 2. **邮箱域名**：命中 `Organization.emailDomains`（精确匹配优先，其次按 `.域名` 后缀匹配子域，如 `mail.huawei.com` → `huawei.com`）。邮箱信号优先取 **PR 首个提交的作者邮箱**，缺失时退化为账户**公开资料邮箱**；
 3. **独立开发者兜底**：以上均未命中 → 账号级 `orgId = null`，生效归属落伪组织 `unattributed`（`orgSource='unattributed'`）。
 
@@ -449,7 +450,7 @@ Confluence 归属是**两层**：**采集口径**写入账号级 `confluence-acc
 - 派生一律发生在**服务层或前端**，不新增数据文件、不引入额外主键；
 - 派生数据不得反向写回业务 JSON——✅ v1.25 起**已无例外**：原「采集器把 `externalDeveloperCount` 写入 `home.json`」的例外随 ADR-0017 消失（停写并删字段、`schemaVersion` 1 → 2，连带摘掉 `HOME_REPOSITORY` 注入）；
 - 组织级投影一律**全覆盖**组织档案（未命中记 0），使「组织级 ≡ 账号级按生效归属求和 ≡ 仓库级同范围求和」由**函数形状**保证而不依赖重算时机（GitHub 侧现测三段合计均为 1813 commits）；**唯一例外是 `repos`**——其语义是去重数，取桶内**事件的 `repository` 并集大小**（ADR-0017 决策 15 的并集口径，事件明细收敛后来源由账号级 `repoIds` 换成事件字段）；
-- 派生**每请求重算、不缓存派生结果**（现测 798 条事件 → 40 个账号视图 → 13 个组织桶 + 13 行仓库聚合，量级可忽略）；被缓存的只有原子事实文件，`JsonRepository` 按文件 mtime 失效 ⇒ 人工改归属 / 补认领边后**下一个请求即生效**；
+- 派生**每请求重算、不缓存派生结果**（现测 798 条事件 → 40 个账号视图 → 组织档案桶 + 仓库聚合行，量级可忽略）；被缓存的只有原子事实文件，`JsonRepository` 按文件 mtime 失效 ⇒ 人工改归属 / 补认领边后**下一个请求即生效**；
 - 展示口径（排序、占比、去重、阈值）集中在本节与 `04`，改动需同步两处。
 
 ## 4. 待办汇总（未实现 / 待补齐）

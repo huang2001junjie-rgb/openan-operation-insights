@@ -4,8 +4,8 @@
  */
 
 /**
- * 组织类型。`individual` 为伪组织（独立开发者聚合），其余均为真实组织类别。
- * `partnerCount` 口径为 `type !== 'individual'`，故 operation 计入伙伴单位数。
+ * 组织类型。`individual` 为伪组织（独立开发者聚合），`operation` 为运营单位（LFN）。
+ * `partnerCount` 口径为 `type` 为 `tsc` / `participant`，不含 operation 与 individual。
  */
 export type OrganizationType = 'tsc' | 'participant' | 'operation' | 'individual';
 export type DeltaDirection = 'up' | 'down' | 'flat';
@@ -427,7 +427,7 @@ export interface MetricValue {
  * 见 `HomeSummary.externalDeveloperCount`。
  */
 export interface HomeFileData {
-  /** 伙伴单位数：口径 = 组织档案内 `type !== 'individual'` 者（TSC 成员单位 + 参与单位 + 运营单位） */
+  /** 伙伴单位数：口径 = 组织档案内 `type` 为 `tsc` / `participant` 者（不含 operation 与 individual；二者单列「其他」） */
   partnerCount: MetricValue;
   summitCount: MetricValue;
   useCaseCount: MetricValue;

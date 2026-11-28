@@ -14,7 +14,8 @@
     "build": "npm run build -w @openan/api && npm run build -w @openan/web",
     "build:api": "npm run build -w @openan/api",
     "build:web": "npm run build -w @openan/web",
-    "start": "npm run start:prod -w @openan/api"
+    "start": "npm run start:prod -w @openan/api",
+    "check:organizations": "npm run check:organizations -w @openan/api"
   },
   "devDependencies": {
     "concurrently": "^9.1.2"
