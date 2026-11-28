@@ -14,6 +14,16 @@ export function validateEnv(raw: Record<string, unknown>): Record<string, unknow
     }
   }
 
+  const host = raw.HOST;
+  if (host !== undefined && String(host).trim() !== '') {
+    const value = String(host).trim();
+    const isIp = /^(\d{1,3}\.){3}\d{1,3}$/.test(value) || value === '::1' || value === '::';
+    const isHostname = /^[a-z0-9.-]+$/i.test(value);
+    if (!isIp && !isHostname) {
+      errors.push(`HOST 必须是合法的 IP 或主机名，当前值：${value}`);
+    }
+  }
+
   const ttl = raw.CACHE_TTL_SECONDS;
   if (ttl !== undefined && ttl !== '') {
     const parsed = Number.parseInt(String(ttl), 10);

@@ -27,10 +27,11 @@ async function bootstrap(): Promise<void> {
   app.enableShutdownHooks();
 
   const port = config.get<number>('port') ?? 3000;
-  await app.listen(port);
+  const host = config.get<string>('host') ?? '0.0.0.0';
+  await app.listen(port, host);
 
   const dataDir = config.get<string>('dataDir');
-  Logger.log(`OpenAN 运营洞察 API 已启动：http://localhost:${port}/api`, 'Bootstrap');
+  Logger.log(`OpenAN 运营洞察 API 已启动：http://${host}:${port}/api`, 'Bootstrap');
   Logger.log(`数据目录：${dataDir}`, 'Bootstrap');
 }
 

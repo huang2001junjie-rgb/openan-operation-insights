@@ -88,6 +88,8 @@ export interface ConfluenceConfig {
 export interface AppConfig {
   nodeEnv: string;
   port: number;
+  /** 监听地址（HOST）；默认 0.0.0.0 全网卡，生产反代部署时置 127.0.0.1 收敛到回环 */
+  host: string;
   dataDir: string;
   /** 例会台账（Excel）源文件路径：仅供采集脚本使用，API 不读取（见 03 文档 §7） */
   meetingsSourcePath: string;
@@ -115,6 +117,7 @@ export default (): AppConfig => {
   return {
     nodeEnv: process.env.NODE_ENV?.trim() || 'development',
     port: toNumber(process.env.PORT, 3000),
+    host: process.env.HOST?.trim() || '0.0.0.0',
     dataDir,
     meetingsSourcePath: resolveMeetingsSourcePath(dataDir),
     corsOrigins: (process.env.CORS_ORIGINS ?? '')
