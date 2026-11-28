@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "updatedAt": "2026-11-10T08:51:42.753Z",
+  "updatedAt": "2026-11-28T01:35:47.360Z",
   "data": {
     "columns": [
       "Huawei(Yijun Yu)",
@@ -278,8 +278,50 @@
           true
         ],
         "participantCount": 26
+      },
+      {
+        "date": "2026-11-10",
+        "attendance": [
+          true,
+          true,
+          true,
+          false,
+          true,
+          false,
+          true,
+          true
+        ],
+        "participantCount": 26
+      },
+      {
+        "date": "2026-11-17",
+        "attendance": [
+          true,
+          true,
+          false,
+          false,
+          true,
+          true,
+          true,
+          true
+        ],
+        "participantCount": 17
+      },
+      {
+        "date": "2026-11-24",
+        "attendance": [
+          true,
+          true,
+          true,
+          true,
+          true,
+          false,
+          true,
+          true
+        ],
+        "participantCount": 30
       }
     ],
-    "updatedAt": "2026-11-10T08:51:42.750Z"
+    "updatedAt": "2026-11-28T01:35:47.360Z"
   }
 }
