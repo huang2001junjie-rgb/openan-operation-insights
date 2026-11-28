@@ -9,6 +9,12 @@ import { useContributingOrganizations, useHomeSummary } from '@/hooks/useHomeSum
 import { formatDateTime } from '@/lib/format';
 import { APP_VERSION } from '@/lib/version';
 
+/**
+ * 暂时隐藏「数据更新于」：该时间取 `home.json` 的文件时间，人工维护、**不代表采集新鲜度**
+ * （数字新、时间旧，见 docs/06 §3 / ADR-0017 遗留债 7）。待裁定时间戳语义后再打开。
+ */
+const SHOW_DATA_UPDATED_AT = false;
+
 /** 指标口径条目（首页口径说明，默认折叠）；口径变更须同步修改后端契约与前端类型 */
 const METRIC_DEFINITIONS: Array<{ term: string; def: string }> = [
   {
@@ -58,7 +64,7 @@ export function HomePage() {
         </div>
         <div className="flex shrink-0 flex-wrap items-center gap-2 lg:flex-col lg:items-end">
           <Badge tone="brand">数据契约 v1</Badge>
-          {summary.data ? (
+          {SHOW_DATA_UPDATED_AT && summary.data ? (
             <span className="text-xs text-slate-500">
               数据更新于 {formatDateTime(summary.data.updatedAt)}
             </span>
