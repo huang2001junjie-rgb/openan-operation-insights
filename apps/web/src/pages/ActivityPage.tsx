@@ -184,9 +184,14 @@ export function ActivityPage() {
     [contributionsData, wikiData, organizationRows],
   );
 
+  /**
+   * Confluence 明细表：与 GitHub 明细表同一底表（随 orgIds 收窄）。⚠️ 只筛 `wikiData` 不够——
+   * `mergeConfluenceRows` 会为底表未命中的组织补 0 值行，若传全量档案，选中单个组织后表里仍列
+   * 全部组织（合计虽正确，但「当前视图」看起来仍像全组织）；故底表必须传 `organizationRows`。
+   */
   const confluenceRows = useMemo(
-    () => mergeConfluenceRows(wikiData, organizations),
-    [wikiData, organizations],
+    () => mergeConfluenceRows(wikiData, organizationRows),
+    [wikiData, organizationRows],
   );
 
   /**

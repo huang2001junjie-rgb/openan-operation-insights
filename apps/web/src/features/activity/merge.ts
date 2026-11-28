@@ -145,9 +145,10 @@ export interface ConfluenceRow {
 }
 
 /**
- * Confluence 视图明细表（ADR-0010）：组织级 `wiki` 已覆盖**组织档案全部组织**（含伪组织
- * `unattributed`，未命中记 0），故直接以其为行来源；再从组织档案补齐展示用的官网外链。
- * `wiki` 未加载/加载失败时退回全量组织档案，指标按 0（由表格的错误态兜底）。
+ * Confluence 视图明细表（ADR-0010 / ADR-0002）：以传入的组织档案为**底表**（调用方按 `orgIds`
+ * 收窄，缺省为全量档案），再按 `orgId` 覆盖 `wiki` 指标并补齐展示用官网外链。
+ * ⚠️ 若调用方误传全量档案，筛选后表格仍会列出全部组织（其余为 0 值行）——底表收窄必须在调用方完成。
+ * `wiki` 中不在底表内的 `orgId` 仍保留，避免数据漂移被静默吞掉；档案为空时退回 `wiki` 行。
  */
 export function mergeConfluenceRows(
   wiki: OrganizationWiki[] = [],

@@ -60,7 +60,7 @@ export function ConfluenceDetailTable({ rows, isLoading, isError, error, onRetry
       <div className="p-5 sm:p-6">
         <CardTitle
           title="组织成果明细"
-          description="全量组织参与统计，Confluence 成果按生效归属（人工认领优先）归集，无成果记录的组织按 0 计"
+          description="以组织为单位的 Confluence 成果（随组织筛选收窄），按生效归属（人工认领优先）归集，无成果记录的组织按 0 计"
           icon={<IconFile width={16} height={16} />}
           action={
             <SearchInput
