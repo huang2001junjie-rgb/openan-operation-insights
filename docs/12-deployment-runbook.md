@@ -390,6 +390,7 @@ ls -lh /home/h00971836/backups
 - **先写 `.tmp` 再 `mv`**：避免把半截归档当成有效备份。
 - **`tar tzf` 自检**：归档能列出内容才算成功，否则 `set -e` 让单元失败，出现在 `systemctl --failed`。
 - **按份数保留**（`ls -1t | tail -n +15 | xargs rm`）：永远留最新 **14 个成功的**备份；按 `-mtime +14` 删会在 timer 失败的日子留下空洞。
+- ⚠️ **手工备份若想长期保留，放 `~/backups/manual/`**：淘汰只匹配 `~/backups/data-*.tar.gz`，放在子目录里的不会被轮转掉（例如 2026-12-17「`data/` 出库」迁移前的那份 `pre-out-of-git` 备份）。
 - `Persistent=true`：VM 关机错过 03:30 时开机后补跑。
 - `%%F`：systemd 会先展开 `%%` → `%`，bash 才看到 `date +%F`。
 - `tar czf` = 打包（`tar`）+ gzip 压缩（`z`）；**全量**指每次整目录打包，不做增量。
@@ -446,6 +447,8 @@ curl -sS http://127.0.0.1:3000/api/home/summary | head -c 150 ; echo
 ```
 
 验收标准：`git status` 干净、`data/` 文件**一个不少**（与第 2 步备份的 `tar tzf` 清单条数一致）、`/api/home/summary` 返回 `{"code":0,...}`。若中途出错，直接 `tar xzf ~/backups/data-pre-out-of-git-*.tar.gz -C ~/openan-operation-insights` 回滚。
+
+> **本次（2026-12-17）实际执行记录**：部署机 `linux-openan-0002` 从 `main@c2b363b` 切到 `docs/data-single-writer@dd3d26e`（分支尚未合并回 `main`，合并后需在部署机 `git checkout main`，`data/` 仍保持未跟踪）。因无 sudo 权限**未停服务**，改为先确认两个采集 service 均 `inactive`（timer 下次触发约 1.5h 后）且期间无人使用身份控制台——API 只读，不会写 `data/`；迁移前后 `find data -type f` 均为 **23** 个文件、`du -sh data` 均为 **1.2M**，`curl /api/home/summary` 返回 `{"code":0,...}`，nginx 200。备份 `data-pre-out-of-git-2026-12-17-1913.tar.gz`（91K）已移入 `~/backups/manual/`，避免被 14 份轮转淘汰。
 
 ### 3.1 代码更新（不碰 `data/`）
 
