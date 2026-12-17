@@ -449,6 +449,17 @@ curl -sS http://127.0.0.1:3000/api/home/summary | head -c 150 ; echo
 验收标准：`git status` 干净、`data/` 文件**一个不少**（与第 2 步备份的 `tar tzf` 清单条数一致）、`/api/home/summary` 返回 `{"code":0,...}`。若中途出错，直接 `tar xzf ~/backups/data-pre-out-of-git-*.tar.gz -C ~/openan-operation-insights` 回滚。
 
 > **本次（2026-12-17）实际执行记录**：部署机 `linux-openan-0002` 从 `main@c2b363b` 切到 `docs/data-single-writer@dd3d26e`（分支尚未合并回 `main`，合并后需在部署机 `git checkout main`，`data/` 仍保持未跟踪）。因无 sudo 权限**未停服务**，改为先确认两个采集 service 均 `inactive`（timer 下次触发约 1.5h 后）且期间无人使用身份控制台——API 只读，不会写 `data/`；迁移前后 `find data -type f` 均为 **23** 个文件、`du -sh data` 均为 **1.2M**，`curl /api/home/summary` 返回 `{"code":0,...}`，nginx 200。备份 `data-pre-out-of-git-2026-12-17-1913.tar.gz`（91K）已移入 `~/backups/manual/`，避免被 14 份轮转淘汰。
+>
+> ⚠️ **事故记录（2026-12-17，PR #2 合并后）**：部署机当时在 `docs/data-single-writer` 上，而**本地 `main` 仍停在 `c2b363b`**（那时 `data/` 还被跟踪）。执行 `git checkout main` + `git pull --ff-only` 后，git 先按旧 `main` 把 `data/*` **重新纳入跟踪**，再随新 `main`（`data/` 已出库）把这些「已删除的跟踪文件」从工作区**删掉** —— `data/` 只剩 5 个未跟踪文件（两个游标 + 3 个 Confluence 快照），API 立即报 `50001 数据文件缺失：home.json`。用 `~/backups/data-2026-12-17.tar.gz` 解压恢复（23 文件 / 1.2M），与迁移前备份 `diff -r` **逐字节一致**，四个关键接口恢复 200。
+>
+> **安全做法**：本地 `main` 落后于「`data/` 出库」提交时，**不要先 `git checkout main` 再 `git pull`**。用一步到位的方式切：
+>
+> ```bash
+> git fetch origin
+> git checkout -B main origin/main      # 直接切到远端最新，不经过落后的本地 main
+> ```
+>
+> 或者先按本节把 `data/` 备份并移出仓库再切。
 
 ### 3.1 代码更新（不碰 `data/`）
 
@@ -464,6 +475,8 @@ for i in $(seq 1 20); do curl -s -o /dev/null http://127.0.0.1:3000/api/home/sum
 只改前端时跑 `~/openan-operation-insights/publish-web.sh`。
 
 > ⚠️ 不要再用 `git checkout data/` 之类命令救火 —— `data/` 不在库里。恢复数据走 §3.5。
+>
+> ⚠️ **切分支时先 `git fetch`**：若本地 `main` 早于「`data/` 出库」提交（`e69bc7a`），`git checkout main` 会把 `data/*` 重新纳入跟踪、随后的 `git pull` 会**删除**它们（2026-12-17 实际发生过，见 §3.0 事故记录）。用 `git checkout -B main origin/main` 一步切到远端最新，或先按 §3.0 备份并把 `data/` 移出仓库。
 
 ### 3.2 数据更新
 
