@@ -324,8 +324,9 @@ flowchart LR
 
 1. 前端产物为纯静态文件，可托管于任意静态服务器或 CDN；
 2. 前后端同域部署（网关按路径分流），从而**无需 CORS**；
-3. `data/` 目录必须以**持久化卷**方式挂载，不可打包进镜像（否则更新丢失），且需纳入备份；
-4. 前端构建时注入 `VITE_API_BASE_URL`（同域部署时设为 `/api`）。
+3. `data/` 目录必须以**持久化卷**方式挂载，不可打包进镜像（否则更新丢失），且需纳入备份（当前方案：部署机每日全量 `tar`、保留最近 14 份，见 `10` §3.3 / §4，单元命令见 `12` §2.10）；
+4. `data/` **整体不入 git**：部署机是唯一写入者与唯一真相，开发机只读，跨机取数靠 `scp`（见 `10` §2）；
+5. 前端构建时注入 `VITE_API_BASE_URL`（同域部署时设为 `/api`）。
 
 ### 8.3 运行时配置矩阵
 
@@ -377,6 +378,7 @@ openan-operation-insights/
 │   └── 05-integration-roadmap.md
 │
 ├── data/                                  # JSON 数据（运行时被后端读取；逐文件独立 schemaVersion，不匹配即 fail-fast）
+│                                          # ⚠️ **整目录不入 git**（`.gitignore`），部署机是唯一写入者与唯一真相，见 `10` §2
 │   ├── source/                            # 人工维护的源台账（采集器输入，非契约文件）
 │   │   └── meetings.xlsx                  # 例会参会台账（运营手工更新）
 │   ├── home.json                          # 首页指标 + 下一次峰会（v2：不再落 externalDeveloperCount，改读时派生）
@@ -391,7 +393,9 @@ openan-operation-insights/
 │   ├── meetings.json                      # 例会参会矩阵（人 × 日期）
 │   ├── .sync-state.json                   # GitHub 采集游标（非契约；personRepos 已降为审计 / 回填来源）
 │   ├── .sync-state.confluence.json        # Confluence 采集游标（ADR-0009，与 GitHub 状态互不干扰）
-│   └── .snapshots/                        # 采集前自动快照（保留最近 7 份，用于回滚）
+│   └── .snapshots/                        # 历史快照留痕（`20260921-185138` / `pre-contributor-rerun` / `dry-run-output.log`）
+│                                          # ⚠️ **不是自动机制的产物**：`JsonRepository` 只有「临时文件 + rename 原子替换」，不写此目录，
+│                                          #    新环境不会自动生成它；回滚当前唯一手段是部署机每日 `tar` 备份（见 `10` §4.4，恢复步骤见 `12` §3.5）
 │
 ├── apps/
 │   ├── web/                               # React 18 + TS + Vite
@@ -462,7 +466,7 @@ openan-operation-insights/
 | 组织标识不统一（同一公司在 GitHub / Confluence 命名不同） | 贡献数据无法归并 | 高 | 建立 `organizationAlias` 映射表（见 04 文档），以 `orgId` 为唯一主键 |
 | JSON 文件被并发写损坏 | 服务不可用 | 低 | 原子写 + 串行队列 + 启动校验 + 校验失败降级只读 |
 | GitHub API 限流（5000 req/h） | 采集失败 | 中 | ETag 条件请求 + 增量拉取 + TTL 缓存 + GraphQL 批量查询（见 05 文档） |
-| 数据文件未持久化导致更新丢失 | 数据回退 | 中 | 部署时强制挂载持久化卷 + 纳入备份 |
+| 数据文件未持久化导致更新丢失 | 数据回退 | 中 | 部署时强制挂载持久化卷 + 纳入备份（部署机每日全量 `tar`、保留 14 份，见 `10` §4） |
 | 页面数据量增长后前端卡顿 | 体验下降 | 低 | 表格虚拟滚动、图表数据 `useMemo` 派生、分页接口预留 |
 | 例会矩阵无人事主键（列名即人名，ADR-0005） | 改名/重名/空格差异产生重复列，出席率静默算错；接入 Zoom 需从零重建映射 | 中 | 台账侧人工保证列名一致；ADR-0005 标记为已知负债；接入 Zoom 前先补 `personId` |
 

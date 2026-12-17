@@ -100,7 +100,7 @@ flowchart LR
 - 归类：`organizations.json` 中 `type !== 'individual'` 的档案数 = **12**（`tsc` ×8 + `participant` ×3 + `operation` ×1；v1.24 新增参与单位 China Unicom `unicom`，ADR-0016），与首页组织墙「共 N 家组织在榜」的实时统计**同源同值**。**含 LFN**（Linux Foundation Networking，`type = 'operation'`）——运营 2026-10-26 裁定其计入组织；同日另裁定其归类由 `tsc` 改为 `operation`，但**口径只排除伪组织 `individual`、与业务类别无关**，故归类变化不影响计数结论（v1.21 时为 `11`，v1.24 起为 `12`）。另一候选口径「仅 `type = 'tsc'`」未采纳（该值现为 8）。
 - 历史：原定义「`type=partner` 的档案数」已随枚举迁移失效（`partner` 从来不在生效枚举内，见 04 §3.1 与 `validators.ts` 的 `ORGANIZATION_TYPES`）。`home.json` 曾长期手工填 `10`，其口径为「12 条档案 − LFN − 独立开发者」，导致首页**同一屏**上卡片写「伙伴单位 10 家」、组织墙写「共 11 家组织在榜」，两个数字直接打架。2026-10-26 判定为**手工值错、实时统计对**，已将 `value` 改为 `11` 并同步 `updatedAt`；`organizations.json` 未作任何改动。裁定过程与被作废的「移出档案」方案见 `README §9` v1.19，档案侧结论见 §2.5 P1。
 - 未实现需补：① 增加聚合任务把计数自动回写 `home.json.partnerCount.value`——口径已定，**不再有前置阻塞**；② `delta`/`deltaDirection` 需基于历史快照（`data/.snapshots/`）算环比，否则只能人工填（当前 `3`/`up` 为运营手工值，本轮未调整）。
-- ⚠️ **实现 ② 时的硬约束**：历史快照中仍存**已退休**的 `Organization.type` 枚举——`data/.snapshots/20260921-185138` 与 `pre-contributor-rerun` 两份 `organizations.json` 各有 10 处 `partner` / `external` / `community`。这些快照是历史备份，**刻意不改写**（改写等于伪造历史；该目录由 `JsonRepository` 写入、运行时从不回读校验，全库仅 `collector-check.mjs:112` 将其列为「跳过的备份目录」）。因此环比聚合代码**不得**用 `isOrganizationArray` 校验历史快照，否则会因退休枚举触发 `validators.ts` 的启动期 fail-fast。
+- ⚠️ **实现 ② 时的硬约束**：历史快照中仍存**已退休**的 `Organization.type` 枚举——`data/.snapshots/20260921-185138` 与 `pre-contributor-rerun` 两份 `organizations.json` 各有 10 处 `partner` / `external` / `community`。这些快照是历史备份，**刻意不改写**（改写等于伪造历史；运行时从不回读校验，全库仅 `collector-check.mjs:112` 将其列为「跳过的备份目录」）。⚠️ **它们不是自动机制的产物**：当前 `JsonRepository` 只有「临时文件 + rename 原子替换」，不写 `data/.snapshots/`（见 `10` §4.4），新环境不会自动生成该目录。因此环比聚合代码**不得**用 `isOrganizationArray` 校验历史快照，否则会因退休枚举触发 `validators.ts` 的启动期 fail-fast。
 
 **H2 独立开发者数 `externalDeveloperCount`**
 - 状态：➖ **读时派生**（ADR-0017，v1.25）。⚠️ 已**不再落盘**：`home.json` 删除该字段、`schemaVersion` **1 → 2**，采集器也不再回填（连带摘掉 `HOME_REPOSITORY` 注入）；`GET /api/home/summary` 出参形状不变（仍是 `MetricValue`），仅 `value` 由服务端派生。
@@ -331,7 +331,7 @@ flowchart LR
 **P4 采集运行状态**
 - 状态：✅ 已实现（**非契约**，前端不可见，可随时删除）。来源：`data/.sync-state.json`，采集器写入。
 - 字段：`lastSyncAt`/`lastRunAt`/`lastMode`/`status`、`rateLimitRemaining`、`unattributedLogins`（未归属登录名清单）、`orgRepos`/`personRepos`（仓库集合）、`recordCount`。
-- 归类：仅存采集元信息，**不污染业务数据文件**；删除后 `lastSyncAt` 丢失 ⇒ 下轮触发全量采集。历史快照位于 `data/.snapshots/`（保留最近 7 份，用于回滚）。
+- 归类：仅存采集元信息，**不污染业务数据文件**；删除后 `lastSyncAt` 丢失 ⇒ 下轮触发全量采集。历史快照位于 `data/.snapshots/`（⚠️ **该目录只有历史留痕，当前代码不自动写入**，回滚靠部署机每日 `tar` 备份，见 `10` §4）。
 - ⚠️ 两个字段自 ADR-0017（v1.25）起语义收敛：
   - `personRepos`（login → 仓库全名集合）降级为**审计 / 一次性回填来源**——账号级仓库集合已随业务文件自持（`github.repoIds`，`schemaVersion` 2），增量基线不再读它，故**删掉状态文件也不会让个人 `repos` 退化**；回填脚本 `backfill-github-repo-ids.mjs` 用它补齐存量 v1 数据（决策 15）。
   - `unattributedLogins` 是「未经认领 / 别名归属的**采集待办清单**」，其条数（现 **17**）**不等于**首页独立开发者人数（H2，现 **10**）——后者按**生效归属**判定，其中 6 个账号已被认领到有归属的自然人、1 个是机器账号（见 H2）。

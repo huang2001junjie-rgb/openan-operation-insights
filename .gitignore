@@ -57,14 +57,12 @@ $RECYCLE.BIN/
 # AI 助手本地工作目录（任务计划等）
 .codebuddy/
 
-# 采集器运行时状态（游标/配额），按环境而异，不入库
-# 覆盖 GitHub 版 .sync-state.json 与 Confluence 版 .sync-state.confluence.json
-data/.sync-state*.json
-# 身份控制台审计流水（每次写操作追加，仓库必脏）
-data/.identity-audit.jsonl
-# 数据快照
-data/.snapshots/
-# 原子写盘的临时文件（JsonRepository / 回填脚本，正常路径下 rename 后即消失）
-data/.*.tmp
+# 数据目录**整体不入库**：部署机是唯一写入者与唯一真相（见 docs/10 §2）
+# 覆盖：全部业务 JSON、data/source/（含 meetings.xlsx 与 Confluence 抽取快照）、
+# 采集游标 .sync-state*.json、审计流水 .identity-audit.jsonl、历史快照 .snapshots/、
+# 原子写盘临时文件 .*.tmp
+data/
+# 恢复演练时把旧数据整体另存的目录（12 §3.5），同样不入库
+data.bak.*/
 # 手动验证采集器时的临时数据目录（collector-check.mjs 用系统临时目录，不受影响）
 .tmp-collector*/
