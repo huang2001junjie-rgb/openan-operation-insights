@@ -2,6 +2,8 @@
 
 汇聚 GitHub、Confluence、例会台账等来源的 OpenAN 社区协作数据，落盘为 `data/*.json`，对外提供洞察接口：看板接口只读；**身份匹配控制台是唯一写入口**，其写接口仅存在于 `/api/identity/*`（见 `docs/04` §5.3）。
 
+> ⚠️ **跨机器规则**：`data/` **整体不入 git**（含 `data/source/meetings.xlsx`）；**部署机是唯一写入者**（采集 + 人工），开发机只读、凭据留空，需要数据时 `scp` 副本且不 commit。规则见 `docs/10` §2，命令与运维见 `docs/12`。
+
 ## Language
 
 **空间 (Space)**: Confluence 的顶层容器，也是本项目 Confluence 采集的唯一单位（如 `OpenAN`）。"从 Confluence 的目标仓库取数"中的"仓库"指的就是它。
@@ -52,8 +54,11 @@ _Avoid_: 有值才建桶, 稀疏聚合
 **双写 (Dual Write)**: 同一事实存两份（一份原子、一份派生落盘），由**不同写入者在不同时刻**产生，而系统无机制强制一致 → **必然漂移**，且因两份数据常来自不同端口而互不核对。处置原则：切断读路径依赖、落盘副本降级为基线快照，而不是加同步逻辑（同步逻辑只是把漂移点搬家）。
 _Avoid_: 冗余备份（暗示无害）, 缓存
 
-**基线快照 (Baseline Snapshot)**: 采集器**仍写**、但读路径**不再作为对外真相**的落盘副本，只用于采集侧告警与漂移比对（`github-organizations.json`、`confluence-organizations.json`、`github-accounts.json` 里的 `github` 指标与 `repoIds`，以及账号档案上的采集口径 `orgId`——后者仍**参与**归属判定的第二优先级，故不是纯快照）。与 `data/.snapshots/**` 的**历史快照**严格区分：后者是某时刻的只读留痕，**刻意不改写**（改写等于伪造历史），故其中仍存的退休枚举不得用于校验当前数据（见 `docs/07` §2.2 P1 硬约束）。
+**基线快照 (Baseline Snapshot)**: 采集器**仍写**、但读路径**不再作为对外真相**的落盘副本，只用于采集侧告警与漂移比对（`github-organizations.json`、`confluence-organizations.json`、`github-accounts.json` 里的 `github` 指标与 `repoIds`，以及账号档案上的采集口径 `orgId`——后者仍**参与**归属判定的第二优先级，故不是纯快照）。与 `data/.snapshots/**` 的**历史快照**严格区分：后者是某时刻的只读留痕，**刻意不改写**（改写等于伪造历史），故其中仍存的退休枚举不得用于校验当前数据（见 `docs/07` §2.2 P1 硬约束）。⚠️ 历史快照**不是自动机制的产物**——当前 `JsonRepository` 只有「临时文件 + rename 原子替换」，不写该目录，新环境不会自动生成它（见 `docs/10` §4.4）。
 _Avoid_: 权威数据, 缓存, 历史快照
+
+**唯一写入者 (Single Writer)**: 本项目有两个写入来源——**采集脚本**（GitHub / Confluence / 例会台账）与**人工**（身份控制台写接口、直接编辑 JSON / xlsx），而部署机与开发机都能执行它们。故定死一条规则：**部署机是唯一写入者，开发机只读**（凭据三项留空 ⇒ 写通道物理不可用）。`data/` 因此**整体不入 git**：`git pull` 不再覆盖人工数据，混合文件 `github-accounts.json`（采集器以本机文件为基线合并，人工字段 `name` / `joinedAt` / `description` 只能在部署机改）也不会跨机冲突。代价：`git checkout data/` 救火失效、新克隆仓库没有 `data/`；回滚只能靠部署机每日全量 `tar` 备份。规则见 `docs/10` §2 / §4，命令与恢复步骤见 `docs/12`。
+_Avoid_: 两台机器各写各的, 把 `data/` 提交进仓库
 
 **归属 (Org Assignment)**: 自然人所属的组织，**只存 `Person.orgId` 一处**，是该关系的唯一真相；为空表示未归属（前端归入「独立开发者」）。组织档案 `organizations.json` 上**不存**成员清单。与**账号级自动归属**（采集器按 `aliases` / `emailDomains` 写入平台账号档案的 `orgId`，即**采集口径**）是两套口径而非两套真相：采集口径只回答「采集器看到了什么」，**不再是对外展示值**；两者由「生效归属」仲裁（Confluence 见 ADR-0010，GitHub 见 ADR-0017）。`unattributed` 是伪组织，**不可**被指派为 `Person.orgId`，只能由生效归属兜底产生。
 _Avoid_: 组织成员字段, 成员表

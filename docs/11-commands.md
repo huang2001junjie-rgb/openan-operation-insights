@@ -1,7 +1,9 @@
 # 11 · 命令汇总（采集 / 校验 / 迁移 / 运行）
 
 本篇是**全仓 npm 命令的唯一汇总入口**，覆盖数据采集、离线校验、一次性迁移、服务与前端构建。
-命令的**业务口径**仍以 [04](./04-data-and-api-contract.md) / [07](./07-data-catalog.md) 为准，**部署执行流程**以 [10 §7](./10-vm-deployment-requests.md) 为准；本篇只回答「有哪些命令、怎么跑、跑完看什么」。
+命令的**业务口径**仍以 [04](./04-data-and-api-contract.md) / [07](./07-data-catalog.md) 为准，**部署执行流程**以 [12](./12-deployment-runbook.md)（部署命令 / 日常运维）为准，**部署方案与备份规则**以 [10](./10-deployment-plan.md) 为准；本篇只回答「有哪些命令、怎么跑、跑完看什么」。
+
+> ⚠️ **两台机器的写入规则**（详见 [10 §2](./10-deployment-plan.md)）：**部署机是唯一写入者**——真实采集（`collect:github` / `collect:wiki` / `collect:meetings`）与身份控制台写接口（`ADMIN_TOKEN`）只允许在部署机执行；**开发机只读**——凭据三项留空，只准 `--dry-run` / `collect:wiki:probe` / 四个 `*:check`，且 probe 须把 `DATA_DIR` 指向临时目录。`data/` **整体不入 git**，开发机需要数据时 `scp` 部署机副本、不 commit。
 
 > ⚠️ 仓库根目录的 `NPM_COMMANDS.md` 已收敛为**跳转说明**，不再保留内容副本；本篇是命令的**唯一维护来源**，与各 `package.json` 不一致时以 `package.json` 为准（差异处理见 §8）。
 
@@ -42,6 +44,8 @@ cd apps/api && npm run collect:github     # 进入子包写法
 | `CONFLUENCE_*_TITLE` / `_PATTERN` / `_COLUMN` 等 | 选页与取数口径选择器，留空即用内置默认（ADR-0009） | `collect:wiki*` |
 | `MEETINGS_SOURCE_PATH` | 例会台账 xlsx 默认路径（可被 `--source=` 覆盖） | `collect:meetings` |
 | `API_BASE` | 冒烟脚本目标地址（默认 `http://localhost:3000/api`） | `smoke` |
+
+> ⚠️ **凭据按机器分配**（[10 §2](./10-deployment-plan.md)）：`ADMIN_TOKEN` / `GITHUB_TOKEN` / `CONFLUENCE_TOKEN` **只在部署机的 `.env` 里填**；开发机三项一律留空（env 校验「要么全填要么全空」，留空不会启动失败，`ADMIN_TOKEN` 空 = 写接口整体 `40301`）。`DATA_DIR` 在开发机跑 probe / 自检时**指向临时目录**，避免污染 `scp` 来的只读副本。
 
 前端仅需 `apps/web/.env` 的 `VITE_API_BASE_URL`（开发期留空走 Vite 代理；同域部署填 `/api`）。⚠️ `VITE_` 前缀变量会被编译进产物，**严禁放凭据**。
 
@@ -112,14 +116,18 @@ cd apps/api && npm run collect:github     # 进入子包写法
 
 ### 2.5 部署相关
 
-部署机上的完整命令序列（Node 换装、apt 代理、`.env`、`npm ci` + build、systemd API 与两个采集 timer、nginx、验收）**不在本篇重复**，见 [10 §7](./10-vm-deployment-requests.md)。本篇只登记其中被调用的采集命令：
+部署机上的完整命令序列（Node 换装、apt 代理、`.env`、`npm ci` + build、systemd API、两个采集 timer、**备份 timer**、nginx、验收）**不在本篇重复**，见 [12 §2](./12-deployment-runbook.md)（备份单元见 §2.10，恢复步骤见 §3.5；频率与模式的理由见 [10 §3.2](./10-deployment-plan.md)）。本篇只登记其中被调用的采集命令：
 
 ```bash
-npm run collect:wiki:probe -w @openan/api   # Confluence 只读探针，不落盘
+# 仅部署机（唯一写入者）
+npm run collect:wiki:probe -w @openan/api   # Confluence 只读探针，不落盘业务数据（会写抽取快照）
 npm run collect:github:check -w @openan/api # GitHub 连通 + token 校验
 npm run collect:github -w @openan/api       # 首次采集（无游标即全量）
 npm run collect:wiki -w @openan/api         # 首次采集（恒全量）
+npm run collect:meetings -w @openan/api     # 例会台账（需先放好 data/source/meetings.xlsx）
 ```
+
+> 开发机**不执行**上面除前两条以外的命令；需要真实数据时 `scp` 部署机 `data/` 只读副本（[12 §3.3](./12-deployment-runbook.md)）。
 
 ### 2.6 按包速查
 
@@ -272,6 +280,8 @@ npm run start -w @openan/api     # 启动日志中查看自检清单 / WARN / ER
 
 三个「待采集」文件（`github-events.json`、`github-releases.json`、`confluence-requirements.json`）**缺失属预期**，只 WARN；结构非法或 `schemaVersion` 不符才是 ERROR。
 
+> ⚠️ `data/` **整体不入 git**（[10 §2](./10-deployment-plan.md)）：**新克隆的仓库里没有 `data/`**，此时启动自检会对全部文件报缺失类 WARN、GitHub 侧接口返回 `50001`，属预期状态而非故障。数据来源为部署机 `scp` 或首次采集（[12 §2.5](./12-deployment-runbook.md)）；本机 `data/` 损坏只能靠部署机的每日 `tar` 备份恢复（[12 §3.5](./12-deployment-runbook.md)），`git checkout data/` 已不再可用。
+
 ---
 
 ## 5. 一次性迁移详解
@@ -375,4 +385,4 @@ npm run smoke -w @openan/api                  # 需已启动 API
 4. 新增命令的登记要求：
    - 在本篇 §2 对应分类表中加一行（命令 / 作用 / 前置 / 凭据）；
    - 若涉及数据口径或落盘结构，同步 [04](./04-data-and-api-contract.md) 与 [07](./07-data-catalog.md)；
-   - 若改变部署执行步骤，同步 [10 §7](./10-vm-deployment-requests.md)。
+   - 若改变部署执行步骤，同步 [12](./12-deployment-runbook.md)（命令与运维）；若改变规则、频率或备份方案，同步 [10](./10-deployment-plan.md)。
