@@ -152,7 +152,7 @@ Routes 结构示意（实现时以此为准）：
 | 失效的仓库筛选 | 组织 / 区间收紧后仓库表行数变少，已勾选但当前筛选内无活动的仓库**保留为候选项**并标注「`<owner>` · 当前筛选内无活动」（`repoOptions` 追加 stale 项），页面给琥珀色提示「已选仓库在当前筛选条件（组织 / 区间）内无活动」（`staleRepoIds`）。⚠️ 若让候选项跟着行数消失，勾选状态就成了看不见的幽灵（表里没这行、筛选却还在生效） |
 | 两个个人榜卡 | `ContributorRankCard` 底部：「按当前区间统计」；`ConfluenceAccountRankCard` 底部：「本榜为全历史累计——该侧落盘的是账号级计数、无时间维度明细，区间筛选不生效」。⚠️ 两榜口径**不同**，不可直接横向比数 |
 
-**GitHub 视图明细表与组织贡献分布共用同一份行数据**（前端按 `orgId` 合并三源：`GET /api/organizations` 组织档案 + `GET /api/contributions` + `GET /api/wiki`）；**个人贡献排行走独立接口** `GET /api/contributor-contributions`（ADR-0004）。⚠️ 两个接口返回的 GitHub 数字**同为读时派生的生效归属值**（ADR-0017）：组织级按 `effectiveOrgId` 聚合账号级原子事实、全覆盖组织档案（13 桶，未命中记 0），个人级追加 `effectiveOrgId` / `orgSource` / `personId`，故「组织级 ≡ 个人级求和」在前端天然成立（`repos` 除外，见下）：
+**GitHub 视图明细表与组织贡献分布共用同一份行数据**（前端按 `orgId` 合并三源：`GET /api/organizations` 组织档案 + `GET /api/contributions` + `GET /api/wiki`）；**个人贡献排行走独立接口** `GET /api/contributor-contributions`（ADR-0004）。⚠️ 两个接口返回的 GitHub 数字**同为读时派生的生效归属值**（ADR-0017）：组织级按 `effectiveOrgId` 聚合账号级原子事实、全覆盖组织档案（14 桶，未命中记 0），个人级追加 `effectiveOrgId` / `orgSource` / `personId`，故「组织级 ≡ 个人级求和」在前端天然成立（`repos` 除外，见下）：
 
 - **明细表**：以组织档案为**底表**——缺省全部组织各占一行，应用组织筛选后仅保留所选组织（ADR-0002 决策 2）；无贡献记录的指标按 0 展示、更新时间与仓库数显示"—"，名称 / Logo / 官网以档案为准（ADR-0002）。档案接口失败时退回两源合并结果。「N 个仓库」取 `github.repos`——组织级为桶内账号 `github.repoIds` 的**并集大小**（去重数，**不是**各账号求和；ADR-0017 决策 15），故各组织该列相加会大于采集范围内的仓库总数（13），属预期。
 - **组织贡献分布**：在行数据上按 `github.commits` 计算各组织占比（口径见本节末段，ADR-0013）。
