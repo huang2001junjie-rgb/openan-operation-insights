@@ -84,7 +84,7 @@
 | 例会参会矩阵（人 × 日期、出席率） | 已对外呈现 | 含**个人出席率**，敏感度最高，Q2 重点 |
 | 独立开发者（`orgId=null`）明细 | 已对外呈现 | 未认领者的贡献以独立开发者身份出现 |
 | 身份匹配控制台 `/admin/identity` | 页面可开、写操作需令牌 | 典型对内工具 |
-| 候选池 / 未归属账号 / 解析失败的联系人 | 部分在控制台内，部分只在 `data/.sync-state.*.json` 与采集日志 | **对内缺口清单尚未成为页面**；`06` §1（当前唯一开放项）：12 条组织档案的 `aliases.github` / `aliases.confluence` 全为空 |
+| 候选池 / 未归属账号 / 解析失败的联系人 | 部分在控制台内，部分只在 `data/.sync-state.*.json` 与采集日志 | **对内缺口清单尚未成为页面**；`06` §1（当前唯一开放项）：14 条组织档案的 `aliases.github` / `aliases.confluence` 全为空 |
 | 采集健康度与运维信号（限流退避、增量水位、`partnerCount` 10 vs 11 这类不一致） | 仅日志 / 文件 | 对内运维视角；相关待办见 `07 §4`（P1 补别名、A3 Confluence 归属回归、A9 GitHub 归属收敛、P4 未归属补录、P6 自动匹配建议） |
 | 环比趋势（`delta` / `deltaDirection` 现为运营手工值） | 手工维护 | `07 §2.1` 已把「基于历史快照算环比」列为待补项，并附带**硬约束**：快照中存在已退休枚举，环比代码不得用 `isOrganizationArray` 校验历史快照 |
 
@@ -128,7 +128,7 @@
 - **契约当前明确禁止**：`04 §3.9` 口径声明第 3 条写着「自然人**不含**邮箱等敏感身份字段；邮箱仅用于内存判定，不写入任何数据文件（见 07 文档 §3.2）」；`04 §3.11` 与 `07 §3.2` 是同一口径，采集侧 `GithubEventAuthorRef` 刻意剥掉 `email` / `commitEmail`，落盘事件不含邮箱。**本目标是对这条隐私决策的正面反转**，不是简单加字段。
 - **邮箱信号其实已经在用**：GitHub GraphQL 采集会取 **PR 首个提交的作者邮箱**（`commit.author.email`）与账号**公开资料邮箱**（`User.email`），仅用于命中 `Organization.emailDomains` 做**采集口径归属**（`07 §3.2` 第 2 级）。
 - **但每个 login 只留「首见」的两条**：`github-collector.service.ts` 以 `if (!commitEmails.has(login))` 一类逻辑只记第一个提交邮箱与第一个资料邮箱，其余全部丢弃；邮箱只在采集期内存存在，采集结束即消失。**要做到「所有邮箱」必须改成集合累加**。
-- **组织侧只存域名**：`Organization.emailDomains`（13 条档案中 12 条有值，`unattributed` 为空）是**域名**清单，不存任何具体地址；「哪个自然人用哪个邮箱」没有落点。
+- **组织侧只存域名**：`Organization.emailDomains`（14 条档案中 13 条有值，`unattributed` 为空）是**域名**清单，不存任何具体地址；「哪个自然人用哪个邮箱」没有落点。
 - **自然人没有邮箱挂载点**：`data/persons.json` 只存 `personId` / `displayName` / `orgId` / `avatarUrl` / 时间戳；跨来源（GitHub / Confluence / 例会）的同一人只能靠人工认领边（`githubId` / `accountId` / 人名）证明，**邮箱这个更强的身份信号完全没有参与**。
 - **Confluence 侧拿不到邮箱**：采集令牌读 `/rest/api/user` 长期 403（v1.15 留痕），账号只有 `accountId` + 展示名，邮箱来源实际只剩 GitHub 与人工录入。
 - **`persons.json` 是通过 `ADMIN_TOKEN` 手工维护的文件**：写入只经身份控制台 `/api/identity/*` 写接口（`X-Admin-Token` → `AdminTokenGuard` → `PersonService` → `JsonRepository` 原子写盘），采集器只读不写，故它是**人工维护、不可由采集再生**的数据（当前 29 个自然人 / 47 条认领边）。部署侧**已建每日全量 `tar` 备份**（`10` §4，保留最近 14 份），且该节不可再生手工文件清单**已补入 `persons.json` 与 `identity-claims.json`**（`10` §4.3）。因此「邮箱从采集自动流入自然人档案」仍没有现成通道（见 §3.3 Q2）；邮箱一旦落此文件，丢失风险由 `10` §4 的备份兜底。
