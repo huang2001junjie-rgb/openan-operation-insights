@@ -57,12 +57,25 @@ export interface OrganizationTopContributor {
   value: number;
 }
 
-/** 组织卡片派生字段（ADR-0016）：原始贡献指标 + 各维度 top3；原 contributionScore/contributionLevel 已退役 */
+/**
+ * 组织卡片派生字段（ADR-0016）：原始贡献指标 + 各维度 top3；原 contributionScore/contributionLevel 已退役。
+ *
+ * v1.45 起卡片按平台拆成两个区块（GitHub / Confluence），每块各自给出数量与人数：
+ * - GitHub：代码量（`linesChanged`）/ 贡献总人数（`githubContributorCount`）/ 提交数（`commits`）；
+ * - Confluence：编辑次数（`confluenceEdits`）/ 贡献人数（`confluenceContributorCount`）。
+ * 两个「人数」均是**去重账号数**，按生效归属分桶，判据为「该平台任一维度贡献 > 0」。
+ */
 export interface OrganizationCard extends Organization {
   /** 代码贡献量：已合并 PR 内提交总数（github.commits）；无记录为 0 */
   commits?: number;
+  /** 代码量：已合并 PR 的新增 + 删除行数之和（github.linesChanged）；无记录为 0 */
+  linesChanged?: number;
+  /** GitHub 贡献总人数：生效归属桶内有任一 GitHub 贡献记录（PR / 提交 / Issue）的非机器账号数；无记录为 0 */
+  githubContributorCount?: number;
   /** Confluence 贡献量：编辑量（confluence.edits，读时派生求和）；无记录为 0 */
   confluenceEdits?: number;
+  /** Confluence 贡献人数：生效归属桶内有任一 Confluence 贡献记录（编辑 / 需求 / 议题分享）的账号数；无记录为 0 */
+  confluenceContributorCount?: number;
   /** 各维度 top3：GitHub 按 commits、Confluence 按 edits 降序，并列稳定排序 */
   topContributors?: {
     github: OrganizationTopContributor[];
@@ -252,6 +265,10 @@ export interface HomeSummary {
    * **不带 `delta` / `deltaDirection`**（环比须基于历史快照，不得伪造），故趋势药丸自动隐藏。
    */
   externalDeveloperCount: MetricValue;
+  /** GitHub 数据刷新时间（`github-events.json` 信封 updatedAt）；文件未生成时为 null */
+  githubUpdatedAt: string | null;
+  /** Confluence 数据刷新时间（`confluence-accounts.json` 信封 updatedAt）；文件未生成时为 null */
+  confluenceUpdatedAt: string | null;
   summitCount: MetricValue;
   useCaseCount: MetricValue;
   nextSummit: SummitSummary | null;

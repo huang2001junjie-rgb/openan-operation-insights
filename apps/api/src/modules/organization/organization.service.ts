@@ -69,7 +69,9 @@ export class OrganizationService {
 
     // GitHub 维度 top3 分桶：effectiveOrgId（读时派生的生效归属，ADR-0017），与 Confluence 维度同构。
     // 端口已排除机器账号（人物口径，ADR-0017 决策 5），故此处无需再过滤 bot。
+    // 同一轮循环顺带统计「贡献总人数」：桶内有任一 GitHub 贡献记录（PR / 提交 / Issue）即算 1 人。
     const githubTopByOrg = new Map<string, OrganizationTopContributor[]>();
+    const githubContributorByOrg = new Map<string, number>();
     for (const account of githubAccounts) {
       const orgId = account.effectiveOrgId;
       const bucket = githubTopByOrg.get(orgId) ?? [];
@@ -79,21 +81,44 @@ export class OrganizationService {
         value: account.github.commits,
       });
       githubTopByOrg.set(orgId, bucket);
+
+      const hasGithubContribution =
+        account.github.pullRequests > 0 || account.github.commits > 0 || account.github.issues > 0;
+      if (hasGithubContribution) {
+        githubContributorByOrg.set(orgId, (githubContributorByOrg.get(orgId) ?? 0) + 1);
+      }
     }
 
-    // Confluence 维度 top3 分桶：effectiveOrgId（读时派生的生效归属，ADR-0010）；账号无头像字段，前端首字母降级
+    // Confluence 维度 top3 分桶：effectiveOrgId（读时派生的生效归属，ADR-0010）；账号无头像字段，前端首字母降级。
+    // 同轮统计「贡献人数」：编辑 / 需求 / 议题分享任一 > 0 即算 1 人（与 GitHub 侧同为「任一维度有贡献」口径）。
     const confluenceTopByOrg = new Map<string, OrganizationTopContributor[]>();
+    const confluenceContributorByOrg = new Map<string, number>();
     for (const account of confluenceAccounts) {
       const bucket = confluenceTopByOrg.get(account.effectiveOrgId) ?? [];
       bucket.push({ name: account.displayName, value: account.confluence.edits });
       confluenceTopByOrg.set(account.effectiveOrgId, bucket);
+
+      const hasConfluenceContribution =
+        account.confluence.edits > 0 ||
+        account.confluence.requirements > 0 ||
+        account.confluence.topicShares > 0;
+      if (hasConfluenceContribution) {
+        confluenceContributorByOrg.set(
+          account.effectiveOrgId,
+          (confluenceContributorByOrg.get(account.effectiveOrgId) ?? 0) + 1,
+        );
+      }
     }
 
     // 全量组织均参与：无贡献记录的组织指标为 0、top3 为空数组，仍保持展示顺序（ADR-0001 / ADR-0016）
     const cards: OrganizationCard[] = organizations.map((org) => ({
       ...org,
       commits: contributionByOrg.get(org.orgId)?.github.commits ?? 0,
+      linesChanged: contributionByOrg.get(org.orgId)?.github.linesChanged ?? 0,
+      githubContributorCount: githubContributorByOrg.get(org.orgId) ?? 0,
       confluenceEdits: wikiByOrg.get(org.orgId)?.confluence.edits ?? 0,
+      // 无 Confluence 账号记录的组织记 0；与 confluenceEdits 同源（账号级按生效归属分桶）
+      confluenceContributorCount: confluenceContributorByOrg.get(org.orgId) ?? 0,
       topContributors: {
         github: topContributors(githubTopByOrg.get(org.orgId) ?? []),
         confluence: topContributors(confluenceTopByOrg.get(org.orgId) ?? []),

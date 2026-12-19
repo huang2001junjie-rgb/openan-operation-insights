@@ -292,9 +292,11 @@ erDiagram
 | `summitCount` | `MetricValue` | ✅ | 参加的峰会总数 |
 | `useCaseCount` | `MetricValue` | ✅ | 已提供的应用案例数 |
 | `nextSummit` | `SummitSummary \| null` | ✅ | 下一次峰会；无未来峰会时为 `null` |
-| `updatedAt` | string | ✅ | 整体数据更新时间，**取 `home.json` 的文件时间戳**。⚠️ `externalDeveloperCount` 的新鲜度实际取决于 `github-accounts.json` + `identity-claims.json`，两者可能与该时间戳不同步（登记为 ADR-0017 遗留债 7） |
+| `githubUpdatedAt` | string \| null | ✅ | **GitHub 数据刷新时间**：`github-events.json` 信封 `updatedAt`（最近一次采集落盘时刻）。文件尚未生成（首次采集前）为 `null`，首页显示「待采集」（v1.48） |
+| `confluenceUpdatedAt` | string \| null | ✅ | **Confluence 数据刷新时间**：`confluence-accounts.json` 信封 `updatedAt`（最近一次采集落盘时刻）。文件尚未生成时为 `null`（v1.48）。单个来源缺失不阻断首页其余内容 |
+| `updatedAt` | string | ✅ | 整体数据更新时间，**取 `home.json` 的文件时间戳**。⚠️ 该时间由人工维护、**不代表采集新鲜度**，故首页不展示；两个来源的新鲜度改由 `githubUpdatedAt` / `confluenceUpdatedAt` 分别给出（v1.48 起） |
 
-> **来源分层（ADR-0017）**：四项指标中 `partnerCount` / `summitCount` / `useCaseCount` 来自 `home.json`（人工维护），`externalDeveloperCount` 与 `nextSummit` 均为**读时派生**（前者由账号级 + 认领边派生，后者由 `summits.json` 推导）。**出参形状不变**——`HomeSummary` 仍是 `HomeFileData`（去 `nextSummitId`）+ `externalDeveloperCount` + `nextSummit` + `updatedAt`，前端零改动。
+> **来源分层（ADR-0017）**：四项指标中 `partnerCount` / `summitCount` / `useCaseCount` 来自 `home.json`（人工维护），`externalDeveloperCount` 与 `nextSummit` 均为**读时派生**（前者由账号级 + 认领边派生，后者由 `summits.json` 推导）。**出参形状不变**——`HomeSummary` 仍是 `HomeFileData`（去 `nextSummitId`）+ `externalDeveloperCount` + `nextSummit` + `updatedAt`；v1.48 追加 `githubUpdatedAt` / `confluenceUpdatedAt` 两个只读时间字段。
 
 `MetricValue` 结构：
 
@@ -423,7 +425,7 @@ erDiagram
 | --- | --- | --- | --- |
 | `claimId` | string | ✅ | 主键，服务端生成（`clm_` + 顺序号） |
 | `personId` | string | ✅ | 外键 → `Person.personId`；目标必须是已存在的自然人（不存在则 `40403`） |
-| `source` | `'github' \| 'confluence' \| 'meeting'` | ✅ | 来源类型：GitHub 账户 / Confluence 账户 / 例会（Zoom）参会人名。**未来新增来源只需扩展该枚举**，不改 `Person` |
+| `source` | `'github' \| 'confluence' \| 'meeting'` | ✅ | 来源类型：GitHub 账户 / Confluence 账户 / 例会（Zoom）参会人名。**未来新增来源只需扩展该枚举**，不改 `Person`。⚠️ 例会已移出认领范围（2026-12-18）：**不再新建** `meeting` 边（见 5.3.14 ④），枚举与落盘校验保留只为让**存量边**继续合法 |
 | `accountKey` | string | ✅ | **来源内稳定标识**：GitHub 取 `githubId`（数字账号 ID 的字符串形式）；Confluence 取 `accountId`；例会取 `columns` 中的**人名原文** |
 | `displayName` | string | ❌ | 认领时的来源展示名**快照**，仅作渲染兜底（来源文件缺失时仍可展示） |
 | `createdAt` | string | ✅ | 认领时间（ISO 8601 UTC） |
@@ -1179,6 +1181,8 @@ erDiagram
 > **数据来源分层（ADR-0017）**：`partnerCount` / `summitCount` / `useCaseCount` 直读 `home.json`（`schemaVersion: 2`）；`externalDeveloperCount` 与 `nextSummit` 为**读时派生**。`externalDeveloperCount` 由 `HomeService` 注入 `CONTRIBUTOR_CONTRIBUTION_PORT`（即 5.3.8 的同一份出参）按 `isIndependentDeveloper` 计数：**生效归属为伪组织 `unattributed` 且非机器人**。出参形状不变（仍是 `MetricValue`），但**恒不带 `delta` / `deltaDirection`**，前端趋势药丸自动隐藏（`StatCard` 对 `delta` 判空）。
 >
 > 该端口已排除机器账号，`HomeService` 仍复用同一判定函数，使「独立开发者」口径全库**只有一处定义**。改认领边 / 改 `Person.orgId` 后**下一个请求即生效**，无需重跑采集器或重启进程（`JsonRepository` 按文件 mtime 失效缓存）。
+>
+> **数据刷新时间（v1.48）**：`HomeService` 另注入 `DATA_FRESHNESS_PORT`（`JsonDataFreshnessProvider`），分别读 `github-events.json` / `confluence-accounts.json` 信封的 `updatedAt` 作为 `githubUpdatedAt` / `confluenceUpdatedAt`。两个来源**各自独立降级**：文件缺失或损坏时对应字段为 `null`（前端显示「待采集」），**不阻断**首页其余内容。
 
 ```json
 {
@@ -1209,22 +1213,25 @@ erDiagram
 
 #### 5.3.2 `GET /api/organizations`
 
-**用途**：获取组织档案。首页用于渲染"贡献的组织"卡片墙（**全量组织**，按运营人工指定的**展示顺序 `displayOrder`** 排列，卡片直出代码贡献量 / Confluence 贡献量与各维度 top3 贡献者，见 ADR-0016）；社区活跃度页用于组织筛选下拉。
+**用途**：获取组织档案。首页用于渲染"贡献的组织"卡片墙（**全量组织**，按运营人工指定的**展示顺序 `displayOrder`** 排列；v1.48 起每卡按平台拆两区块：GitHub 代码量 / 提交数 / 贡献总人数，Confluence 编辑次数 / 贡献人数，各带 top3，见 ADR-0016）；社区活跃度页用于组织筛选下拉。
 
 **请求参数**：
 
 | 参数 | 类型 | 必填 | 默认 | 说明 |
 | --- | --- | --- | --- | --- |
-| `scope` | `'all' \| 'contributing'` | 否 | `all` | `contributing`：返回**全部**组织并附带 `commits` / `confluenceEdits` / `topContributors`（首页使用；**不过滤**零贡献组织）。⚠️ 历史语义"有贡献记录者"已由 ADR-0001 废止，"按综合贡献分降序"已由 ADR-0016 废止（参数名沿用不改） |
+| `scope` | `'all' \| 'contributing'` | 否 | `all` | `contributing`：返回**全部**组织并附带 `commits` / `linesChanged` / `githubContributorCount` / `confluenceEdits` / `confluenceContributorCount` / `topContributors`（首页使用；**不过滤**零贡献组织）。⚠️ 历史语义"有贡献记录者"已由 ADR-0001 废止，"按综合贡献分降序"已由 ADR-0016 废止（参数名沿用不改） |
 | `type` | `'tsc' \| 'participant' \| 'operation' \| 'individual'` | 否 | — | 按组织类型过滤。校验点：`ListOrganizationsQueryDto` 的 `@IsIn(['tsc','participant','operation','individual'])`，传枚举外的值返回 400 |
 | `keyword` | string | 否 | — | 按 `name` 模糊匹配，大小写不敏感 |
 
-**响应 `data`**：`Organization[]`；`scope=contributing` 时为 `OrganizationCard[]`，每项额外附带以下派生字段（仅接口层计算，不落盘；无贡献记录时指标为 `0`、`topContributors` 对应维度为空数组）：
+**响应 `data`**：`Organization[]`；`scope=contributing` 时为 `OrganizationCard[]`，每项额外附带以下派生字段（仅接口层计算，不落盘；无贡献记录时指标为 `0`、`topContributors` 对应维度为空数组）。v1.48 起卡片按平台拆两区块，故新增 `linesChanged` / `githubContributorCount` / `confluenceContributorCount` 三个字段（既有 `commits` / `confluenceEdits` 口径不变）：
 
 | 字段 | 类型 | 说明 |
 | --- | --- | --- |
-| `commits` | number | **代码贡献量**：已合并 PR 内提交总数（不含无 PR 的直推提交，口径见 §3.2）。**读时派生（ADR-0017）**：由 **GitHub 事件明细 `github-events.json`**（见 3.12）派生的账号级 `commits` 按**生效归属 `effectiveOrgId`** 求和，**不再读** `github-organizations.json`（该文件已降级为基线快照，见 §4.3）；机器人的量**计入**其归属桶；无贡献为 `0` |
-| `confluenceEdits` | number | **Confluence 贡献量**：编辑量（`confluence.edits`，账号级按 `effectiveOrgId` 求和的读时派生值，ADR-0010 / ADR-0011）；无记录为 `0` |
+| `commits` | number | **提交数**：已合并 PR 内提交总数（不含无 PR 的直推提交，口径见 §3.2）。**读时派生（ADR-0017）**：由 **GitHub 事件明细 `github-events.json`**（见 3.12）派生的账号级 `commits` 按**生效归属 `effectiveOrgId`** 求和，**不再读** `github-organizations.json`（该文件已降级为基线快照，见 §4.3）；机器人的量**计入**其归属桶；无贡献为 `0` |
+| `linesChanged` | number | **代码量**：已合并 PR 的新增 + 删除行数之和（`github.linesChanged`，与 `GET /api/contributions` 同一派生来源）；无贡献为 `0`（v1.48） |
+| `githubContributorCount` | number | **GitHub 贡献总人数**：生效归属桶内**有任一 GitHub 贡献记录**（`pullRequests` / `commits` / `issues` 任一 > 0）的非机器账号**去重数**；无贡献为 `0`。机器账号只从人物口径排除，其量仍计入 `commits` / `linesChanged`（ADR-0017 决策 5 / 11） |
+| `confluenceEdits` | number | **Confluence 编辑次数**：编辑量（`confluence.edits`，账号级按 `effectiveOrgId` 求和的读时派生值，ADR-0010 / ADR-0011）；无记录为 `0` |
+| `confluenceContributorCount` | number | **Confluence 贡献人数**：生效归属桶内**有任一 Confluence 贡献记录**（`edits` / `requirements` / `topicShares` 任一 > 0）的账号**去重数**；无记录为 `0`（v1.48） |
 | `topContributors` | `{ github: OrganizationTopContributor[]; confluence: OrganizationTopContributor[] }` | **各维度 top3 贡献者**（ADR-0016，服务端聚合、随本接口一次下发，前端**不得**逐组织另行请求）：`github` 栏按账号级 `commits` 降序、`confluence` 栏按 `edits` 降序，**两栏归属一律按 `effectiveOrgId` 分组**（GitHub 侧口径由 ADR-0016 决策 3 的 `orgId ?? 'unattributed'` 改为生效归属，ADR-0017 修订；与 §5.3.8 分桶口径一致）；**剔除 `value = 0` 的条目**后各取前 3，并列稳定排序（保持文件原序）。**机器账号不占人物位**（§5.3.8 的端口已排除，ADR-0017 决策 5），故 bot 不会出现在任何 top3 里。每项 `OrganizationTopContributor = { name, avatarUrl?, value }`：GitHub 取账号档案的 `name` / `avatarUrl`（**档案缺失时回落事件 `author` 快照**：`name` → `login`、`avatarUrl` → 空串，见 3.12），`value = commits`；Confluence 取 `displayName`、`value = edits`，**无头像字段**（前端首字母色块降级） |
 
 ```json
@@ -1245,7 +1252,10 @@ erDiagram
       "displayOrder": 20,
       "description": "提供 NPU 驱动与算子库适配，主导异构算力接入方案。",
       "commits": 128,
+      "linesChanged": 8420,
+      "githubContributorCount": 5,
       "confluenceEdits": 0,
+      "confluenceContributorCount": 0,
       "topContributors": {
         "github": [
           { "name": "张伟", "avatarUrl": "https://avatars.githubusercontent.com/u/0000010?v=4", "value": 61 },
@@ -1263,7 +1273,7 @@ erDiagram
 
 > ⚠️ 排序在 **provider 层**（`json-organization.provider.ts`）一处完成，`OrganizationService.listOrganizations()` 对两个 scope 均直接透传已排序结果、自身不做排序；勿在 Service 或前端重复排序。排序实现统一收敛在 `common/org-order.ts`（`byDisplayOrder` / `sortOrganizations`），**GitHub 与 Confluence 两侧的组织级派生投影都复用它**——`organizations.json` 的物理顺序 ≠ `displayOrder` 顺序（实测 `lfn` 的 `displayOrder = 120` 却排在文件首位），故任何按文件顺序出行的实现都会与组织墙错序（ADR-0017 顺带修正）。
 
-> **全覆盖派生（ADR-0017）**：`commits` / `confluenceEdits` / `topContributors` 三者一律按组织档案**全量**出行，未命中记 `0` / 空数组，故 `scope=contributing` 的行数恒等于组织档案条数（现 **14** 条，含伪组织 `unattributed`），**不会因某组织无贡献而缺行**。由此「组织卡 `commits` ≡ `GET /api/contributions` 同 `orgId` 的 `github.commits`」由同一派生函数保证，不可能再出现「commits = 0 但 top3 有人」的自相矛盾（旧实现按落盘组织级文件部分覆盖，正是该矛盾的成因）。
+> **全覆盖派生（ADR-0017）**：`commits` / `linesChanged` / `githubContributorCount` / `confluenceEdits` / `confluenceContributorCount` / `topContributors` 一律按组织档案**全量**出行，未命中记 `0` / 空数组，故 `scope=contributing` 的行数恒等于组织档案条数（现 **14** 条，含伪组织 `unattributed`），**不会因某组织无贡献而缺行**。由此「组织卡 `commits` ≡ `GET /api/contributions` 同 `orgId` 的 `github.commits`」由同一派生函数保证，不可能再出现「commits = 0 但 top3 有人」的自相矛盾（旧实现按落盘组织级文件部分覆盖，正是该矛盾的成因）。
 
 **失败场景**：`50001` —— `organizations.json` 结构损坏 / `schemaVersion` 不匹配，**或 `scope=contributing` 时任一派生依赖不可读**：GitHub 侧的 **`github-events.json`**（缺失或结构损坏，见 3.12）+ `github-accounts.json`（档案）+ `identity-claims.json` + `persons.json`，Confluence 侧的 `confluence-accounts.json`（ADR-0010）。⚠️ `scope=all` 只读组织档案，**不碰**派生依赖，故事件文件缺失时 `scope=all` 仍可用、`scope=contributing` 报 `50001`（实测日志：`GET /api/organizations?scope=contributing → 500 (50001) github-events.json 数据结构校验未通过`）——前端组织墙与首页卡片走 `contributing`，会整卡失败（失败卡见 02 文档）。
 
@@ -1605,7 +1615,7 @@ erDiagram
 | --- | --- | --- | --- | --- |
 | `github` | `github-accounts.json` | `githubId` 的字符串形式 | `name` | 头像取 `avatarUrl` |
 | `confluence` | `confluence-accounts.json`（账号级，ADR-0010） | Confluence `accountId` | 账户展示名 | 按账号去重；每条带 `metrics: { requirements, topicShares, edits }`（**三类事实至少命中其一才出现**，与 3.11 同源） |
-| `meeting` | `meetings.json` | `columns` 中的人名**原文** | 同 `accountKey` | 按原文去重；**同原文即同一条**，重名者由人工判别 |
+| `meeting` | —（**已移出认领范围**，2026-12-18） | — | — | **恒为空数组**：不再从 `meetings.json` 的 `columns` 派生候选；字段保留仅为兼容既有契约与前端类型 |
 
 **请求参数**：无。
 
@@ -1642,9 +1652,7 @@ erDiagram
         "claimedBy": []
       }
     ],
-    "meeting": [
-      { "source": "meeting", "accountKey": "张三", "displayName": "张三", "claimedBy": [] }
-    ],
+    "meeting": [],
     "warnings": []
   }
 }
@@ -1666,12 +1674,13 @@ erDiagram
 
 **口径声明**：
 
+- ⚠️ **例会已移出认领范围（2026-12-18）**：`meeting` 分组**恒为空数组**，不再从 `meetings.json` 的 `columns` 派生候选；字段、`IdentitySource` 枚举与落盘校验一律**保留**，存量 `source = 'meeting'` 的认领边**原样保留**（仍可读、可解除），写侧 `POST /api/identity/claims` 拒绝新建（见 5.3.14 ④）。**动因**：候选键是台账列名**原文**，台账列名一改（如「人名(组织)」→「组织(人名)」）存量边就再也对不上任何候选，候选池会把已认领的人名重新显示成「待认领」（2026-12-18 实测：8 条存量边全部对不上当前 8 个列名）。
 - **不返回**邮箱、令牌等敏感身份字段。
 - `claimedBy` 由 `identity-claims.json` 与 `persons.json` 关联派生。
 - `confluence` 分组来自**账号级** `confluence-accounts.json`（ADR-0010），每条记录**至少满足一项**：在需求表格被 @、在会议纪要 `Agenda` 段被 @、或是页面版本作者（ADR-0011 起 `metrics` 含 `edits`，三者可同时为 0）；`github` 的 `metrics` 取自 `github-accounts.json` 的 `github` 字段（人工维护、无采集记录时缺失）。
 - `orgId` / `orgSource` 恒为**采集口径**（「采集器看到了什么」），**不随认领变化**；Confluence 的对外展示口径仍为 `effectiveOrgId`（ADR-0010，见 5.3.16），两者用途不同、互不替代。前端以此做认领前的归属冲突比对（ADR-0014）。
 - 组织档案（`organizations.json`）缺失 / 损坏时**降级**：`orgName` 一律为 `null`（`orgId` 照常返回）并在 `warnings` 中说明。
-- 任一**来源文件**（`github-accounts.json` / `confluence-accounts.json` / `meetings.json`）缺失或为空时**降级为空数组**并在 `warnings` 中说明，**不阻断**整个接口。
+- 任一**来源文件**（`github-accounts.json` / `confluence-accounts.json`）缺失或为空时**降级为空数组**并在 `warnings` 中说明，**不阻断**整个接口。
 
 **失败场景**：`50001`（`persons.json` 或 `identity-claims.json` 缺失/损坏）。
 
@@ -1778,7 +1787,7 @@ erDiagram
 | 字段 | 类型 | 必填 | 说明 |
 | --- | --- | --- | --- |
 | `personId` | string | ✅ | 目标自然人 |
-| `source` | `'github' \| 'confluence' \| 'meeting'` | ✅ | 来源类型 |
+| `source` | `'github' \| 'confluence'` | ✅ | 来源类型。⚠️ 例会（`meeting`）已移出认领范围（2026-12-18），**不再接受新建**：传 `meeting` → `40001`（存量 `meeting` 边仍可读、可解除，见 5.3.11 口径声明） |
 | `accountKey` | string | ✅ | 来源内稳定标识 |
 | `displayName` | string | ❌ | 展示名快照 |
 

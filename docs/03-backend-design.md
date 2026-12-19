@@ -49,14 +49,14 @@ flowchart TB
 
 | 模块 | 控制器 | 服务 | 依赖的端口 | 说明 |
 | --- | --- | --- | --- | --- |
-| `HomeModule` | `HomeController` | `HomeService` | `HOME_METRIC_PORT`、`SUMMIT_PORT`、`CONTRIBUTOR_CONTRIBUTION_PORT` | 聚合首页指标、下次峰会；**独立开发者数**由账号级端口派生（`isIndependentDeveloper`），不注入组织端口 |
+| `HomeModule` | `HomeController` | `HomeService` | `HOME_METRIC_PORT`、`SUMMIT_PORT`、`CONTRIBUTOR_CONTRIBUTION_PORT`、`DATA_FRESHNESS_PORT` | 聚合首页指标、下次峰会、两个来源的数据刷新时间；**独立开发者数**由账号级端口派生（`isIndependentDeveloper`），不注入组织端口 |
 | `OrganizationModule` | `OrganizationController` | `OrganizationService` | `ORGANIZATION_PORT`、`CONTRIBUTION_PORT`、`CONTRIBUTOR_CONTRIBUTION_PORT`、`WIKI_PORT`、`CONFLUENCE_ACCOUNT_PORT` | 组织档案与筛选；`scope=contributing` 需同时取 GitHub 组织级 + 账号级 top3 + Confluence 两维度 |
 | `ActivityModule` | `ActivityController` | `ActivityService` | `CONTRIBUTION_PORT`、`CONTRIBUTOR_CONTRIBUTION_PORT`、`REPO_CONTRIBUTION_PORT`、`WIKI_PORT`、`CONFLUENCE_ACCOUNT_PORT` | 贡献明细、成果洞察、贡献聚合、**仓库维度**；通用排序 / `limit` 在此层（`repo-contributions` 除外，见 4.1） |
 | `IdentityModule` | `IdentityController` 等 | `PersonService` / `CandidateService` / `OrgRosterService` / `IdentityAuditService` | —（**直接注入仓储**，不经端口） | 身份控制台：自然人 / 认领边 / 候选人 / 花名册 / 审计 |
 | `PersonModule` | `PersonController` | `PersonInsightService` | —（**直接注入仓储**，不经端口，同 IdentityModule 先例） | 个人模式（ADR-0020）：统一画像 / GitHub 事件明细 / Confluence 需求明细 / 候选池，**全部读时派生**（04 §5.3.19～22） |
 | `SummitModule` | `SummitController` | `SummitService` | `SUMMIT_PORT` | 峰会列表、时间线、详情 |
 | `MeetingModule` | `MeetingController` | `MeetingService` | `MEETING_ATTENDANCE_PORT` | 例会参会矩阵（**纯透传**，无口径计算） |
-| `ProvidersModule` | — | — | — | 集中声明所有端口 Token → 适配器类的绑定；当前**九个**端口**恒为 JSON 实现**，采集不经此切换（见 2.3 节） |
+| `ProvidersModule` | — | — | — | 集中声明所有端口 Token → 适配器类的绑定；当前**十个**端口**恒为 JSON 实现**，采集不经此切换（见 2.3 节） |
 | `RepositoriesModule` | — | — | — | 提供 `JsonRepository<T>` 实例（按文件名注入）+ 启动自检（缺文件 WARN、校验失败 ERROR） |
 | `CommonModule` | — | — | — | 全局响应拦截器、异常过滤器、错误码枚举 |
 
@@ -87,7 +87,7 @@ apps/api/src/
 │   ├── validators.ts                # 实体级 + 数组级校验函数（写读同一套，见 04 §3.12）
 │   └── repositories.module.ts       # 装配 + 启动自检（缺文件 WARN、其余失败 ERROR）
 ├── providers/
-│   ├── ports/                       # ★ 端口接口定义（纯接口，无实现；现 9 个）
+│   ├── ports/                       # ★ 端口接口定义（纯接口，无实现；现 10 个）
 │   │   ├── home-metric.port.ts
 │   │   ├── organization.port.ts
 │   │   ├── contribution.port.ts             # 组织级（事件两跳派生的第二跳）
@@ -96,7 +96,8 @@ apps/api/src/
 │   │   ├── wiki.port.ts
 │   │   ├── confluence-account.port.ts
 │   │   ├── summit.port.ts
-│   │   └── meeting-attendance.port.ts
+│   │   ├── meeting-attendance.port.ts
+│   │   └── data-freshness.port.ts           # 两个来源的原子事实文件 updatedAt（首页「数据刷新时间」）
 │   ├── tokens.ts                    # 所有 DI Token 常量
 │   ├── json/                        # 当前唯一实现（读 data/*.json；GitHub 三段共用一次派生）
 │   └── providers.module.ts          # 端口 → 适配器绑定（换存储 / 直连上游时才动）
@@ -360,6 +361,22 @@ export interface MeetingAttendancePort {
 
 > 该端口是**纯透传**：Service 不做任何排序、聚合与补全（ADR-0005）。个人出席率、每场出席人数（成员列 `true` 计数）与出勤人数的平均 / 最大均由**前端**派生（02 §6.3），后端不计算；`participantCount` 是台账原子数据，逐行透传（ADR-0022）。
 
+### 4.5.1 数据新鲜度端口（v1.48）
+
+```ts
+// providers/ports/data-freshness.port.ts
+export interface DataFreshness {
+  github: string | null;      // github-events.json 信封 updatedAt（未生成 = null）
+  confluence: string | null;  // confluence-accounts.json 信封 updatedAt（未生成 = null）
+}
+
+export interface DataFreshnessPort {
+  getDataFreshness(): Promise<DataFreshness>;
+}
+```
+
+> 首页 Hero 的「GitHub / Confluence 数据刷新时间」由 `JsonDataFreshnessProvider` 分别读两个原子事实文件的信封 `updatedAt`；单源缺失只让对应字段为 `null`，不阻断首页其余内容。
+
 ### 4.6 DI Token 与绑定切换
 
 ```ts
@@ -370,6 +387,7 @@ export const CONTRIBUTION_PORT = Symbol('CONTRIBUTION_PORT');
 export const WIKI_PORT = Symbol('WIKI_PORT');
 export const SUMMIT_PORT = Symbol('SUMMIT_PORT');
 export const MEETING_ATTENDANCE_PORT = Symbol('MEETING_ATTENDANCE_PORT');
+export const DATA_FRESHNESS_PORT = Symbol('DATA_FRESHNESS_PORT');
 ```
 
 ```ts

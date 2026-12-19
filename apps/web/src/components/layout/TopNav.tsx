@@ -19,7 +19,9 @@ export function TopNav() {
         <NavLink to="/" className="flex shrink-0 items-center gap-3" aria-label="OpenAN 运营洞察首页">
           <BrandMark />
           <span className="hidden flex-col leading-tight sm:flex">
-            <span className="text-[0.95rem] font-semibold tracking-tight text-slate-50">OpenAN</span>
+            <span className="font-display text-[0.95rem] font-medium tracking-tight text-slate-50">
+              Open<span className="text-openan">AN</span>
+            </span>
             <span className="text-[0.7rem] font-medium tracking-wide text-slate-500">运营洞察平台</span>
           </span>
         </NavLink>

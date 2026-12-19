@@ -53,8 +53,21 @@ export default {
           400: '#a78bfa',
           500: '#8b5cf6',
         },
+        // 官网 openan.dev 的品牌信号色（Navbar「AN」、主行动色）
+        openan: '#1aa8e2',
       },
       fontFamily: {
+        // 官网字体：Geist（标题 / 字标），正文仍用 Inter
+        display: [
+          'Geist',
+          'Inter',
+          '-apple-system',
+          'BlinkMacSystemFont',
+          'Segoe UI',
+          'PingFang SC',
+          'Microsoft YaHei',
+          'sans-serif',
+        ],
         sans: [
           'Inter',
           '-apple-system',

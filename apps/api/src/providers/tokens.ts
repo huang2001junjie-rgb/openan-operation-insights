@@ -11,3 +11,5 @@ export const WIKI_PORT = Symbol('WIKI_PORT');
 export const CONFLUENCE_ACCOUNT_PORT = Symbol('CONFLUENCE_ACCOUNT_PORT');
 export const SUMMIT_PORT = Symbol('SUMMIT_PORT');
 export const MEETING_ATTENDANCE_PORT = Symbol('MEETING_ATTENDANCE_PORT');
+/** 各来源数据刷新时间（原子事实文件信封 updatedAt）：首页展示 GitHub / Confluence 分别何时刷新 */
+export const DATA_FRESHNESS_PORT = Symbol('DATA_FRESHNESS_PORT');

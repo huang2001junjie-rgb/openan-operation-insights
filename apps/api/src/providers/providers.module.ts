@@ -9,6 +9,7 @@ import { JsonWikiProvider } from './json/json-wiki.provider';
 import { JsonMeetingAttendanceProvider } from './json/json-meeting-attendance.provider';
 import { JsonSummitProvider } from './json/json-summit.provider';
 import { JsonOrganizationProvider } from './json/json-organization.provider';
+import { JsonDataFreshnessProvider } from './json/json-data-freshness.provider';
 import {
   CONFLUENCE_ACCOUNT_PORT,
   CONTRIBUTION_PORT,
@@ -20,6 +21,7 @@ import {
   MEETING_ATTENDANCE_PORT,
   SUMMIT_PORT,
   ORGANIZATION_PORT,
+  DATA_FRESHNESS_PORT,
 } from './tokens';
 
 /**
@@ -50,6 +52,8 @@ import {
     { provide: SUMMIT_PORT, useClass: JsonSummitProvider },
     // 例会台账经采集脚本落盘，接口侧恒为 JSON 读实现（ADR-0005）
     { provide: MEETING_ATTENDANCE_PORT, useClass: JsonMeetingAttendanceProvider },
+    // 首页「GitHub / Confluence 数据刷新时间」：读各自原子事实文件信封 updatedAt
+    { provide: DATA_FRESHNESS_PORT, useClass: JsonDataFreshnessProvider },
   ],
   exports: [
     HOME_METRIC_PORT,
@@ -62,6 +66,7 @@ import {
     CONFLUENCE_ACCOUNT_PORT,
     SUMMIT_PORT,
     MEETING_ATTENDANCE_PORT,
+    DATA_FRESHNESS_PORT,
   ],
 })
 export class ProvidersModule {}

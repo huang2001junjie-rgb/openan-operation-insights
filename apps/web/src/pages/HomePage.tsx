@@ -2,20 +2,25 @@ import { Badge } from '@/components/ui/Badge';
 import { AsyncState } from '@/components/ui/AsyncState';
 import { SkeletonList } from '@/components/ui/Skeleton';
 import { IconBolt, IconChevronDown, IconChevronRight } from '@/components/icons';
+import { BrandMark } from '@/components/layout/BrandMark';
 import { KeyMetricsStrip } from '@/features/home/KeyMetricsStrip';
 import { NextSummitBanner } from '@/features/home/NextSummitBanner';
 import { OrganizationWall } from '@/features/home/OrganizationWall';
 import { useContributingOrganizations, useHomeSummary } from '@/hooks/useHomeSummary';
+import { cn } from '@/lib/cn';
 import { formatDateTime } from '@/lib/format';
 import { APP_VERSION } from '@/lib/version';
 
 /**
  * 暂时隐藏「数据更新于」：该时间取 `home.json` 的文件时间，人工维护、**不代表采集新鲜度**
- * （数字新、时间旧，见 docs/06 §3 / ADR-0017 遗留债 7）。待裁定时间戳语义后再打开。
+ * （数字新、时间旧，见 docs/06 §3 / ADR-0017 遗留债 7）。首页改为分别展示
+ * GitHub / Confluence 两个来源的刷新时间（各自原子事实文件的信封 updatedAt）。
  */
 const SHOW_DATA_UPDATED_AT = false;
 
-/** 指标口径条目（首页口径说明，默认折叠）；口径变更须同步修改后端契约与前端类型 */
+/**
+ * 指标口径条目（首页口径说明，默认折叠）；口径变更须同步修改后端契约与前端类型
+ */
 const METRIC_DEFINITIONS: Array<{ term: string; def: string }> = [
   {
     term: '伙伴单位',
@@ -29,15 +34,19 @@ const METRIC_DEFINITIONS: Array<{ term: string; def: string }> = [
   { term: '应用案例', def: '年度案例登记表中通过评审的案例数' },
   {
     term: '贡献组织',
-    def: '全部组织档案按运营人工排位的展示顺序（displayOrder）升序排列，同值/缺失按名称升序兜底；两项贡献量均为 0 的组织显示「暂无贡献」',
+    def: '全部组织档案按运营人工排位的展示顺序（displayOrder）升序排列，同值/缺失按名称升序兜底；两项贡献量均为 0 的组织显示「暂无贡献」。卡片按平台拆成 GitHub / Confluence 两个区块',
   },
   {
-    term: '代码贡献量',
-    def: '已合并 PR 内的提交总数（github.commits）；组织级由账号级按生效归属求和（读时派生、覆盖全部组织档案，未命中记 0），top3 为组织内按提交数降序的前三位真人贡献者（机器账号不计入人物榜，其提交量仍计入合计）。本页恒为累计值（全量口径）',
+    term: 'GitHub 区块',
+    def: '代码量 = 已合并 PR 的新增 + 删除行数（github.linesChanged）；提交数 = 已合并 PR 内提交总数（github.commits）；贡献总人数 = 有任一 GitHub 贡献记录（PR / 提交 / Issue）的非机器账号去重数。三项均由事件明细读时派生、按生效归属求和。本页恒为累计值（全量口径）',
   },
   {
-    term: 'Confluence 贡献量',
-    def: '编辑量，即作为页面版本作者的版本条数（含创建那一次，ADR-0011）；top3 为组织内按编辑量降序的前三位账号。本页恒为累计值（全量口径）',
+    term: 'Confluence 区块',
+    def: '编辑次数 = 编辑量（作为页面版本作者的版本条数，含创建那一次，ADR-0011）；贡献人数 = 有任一 Confluence 贡献记录（编辑 / 需求 / 议题分享）的账号去重数。本页恒为累计值（全量口径）',
+  },
+  {
+    term: '数据刷新时间',
+    def: 'GitHub 取 github-events.json、Confluence 取 confluence-accounts.json 的信封 updatedAt——即最近一次采集落盘的时刻（不做时区改写，按浏览器本地时区展示）。home.json 的 updatedAt 由人工维护，不代表采集新鲜度，故不在此展示',
   },
   {
     term: '时间口径',
@@ -45,25 +54,77 @@ const METRIC_DEFINITIONS: Array<{ term: string; def: string }> = [
   },
 ];
 
+/** 单个来源的刷新时间：小圆点 + 来源名 + 时刻；null（首次采集前）显示「待采集」 */
+function FreshnessItem({
+  label,
+  dotClass,
+  updatedAt,
+  isLoading,
+  sourceFile,
+}: {
+  label: string;
+  dotClass: string;
+  updatedAt?: string | null;
+  isLoading: boolean;
+  sourceFile: string;
+}) {
+  const text = isLoading ? '加载中…' : updatedAt ? formatDateTime(updatedAt) : '待采集';
+  return (
+    <span
+      className="inline-flex items-center gap-1.5 text-xs text-slate-500"
+      title={`最近一次采集写入 ${sourceFile} 的时间（按浏览器本地时区展示）`}
+    >
+      <span className={cn('h-1.5 w-1.5 rounded-full', dotClass)} aria-hidden />
+      <span>{label} 数据刷新</span>
+      <span className={cn('numeric', updatedAt ? 'font-medium text-slate-300' : 'text-slate-500')}>
+        {text}
+      </span>
+    </span>
+  );
+}
+
 export function HomePage() {
   const summary = useHomeSummary();
   const organizations = useContributingOrganizations();
 
   return (
     <div className="space-y-10">
-      {/* ── Hero：大字排版，版本号即主视觉 ─────────────── */}
+      {/* ── Hero：OpenAN 品牌标识 + 标题（不再展示版本号） ─────────────── */}
       <header className="flex flex-col gap-6 lg:flex-row lg:items-end lg:justify-between">
         <div className="min-w-0">
           <p className="text-[0.7rem] font-semibold uppercase tracking-[0.22em] text-brand-400/90">
             Operation Insights
           </p>
-          <h1 className="text-gradient-brand mt-3 text-[3.25rem] font-bold leading-[0.95] tracking-tight sm:text-7xl lg:text-[5.5rem]">
-            {APP_VERSION}
-          </h1>
+          <div className="mt-4 flex items-center gap-4">
+            <BrandMark size={68} />
+            {/* 与官网 Navbar 字标同款：Geist 字体，「AN」用官网信号色 */}
+            <span className="font-display text-5xl font-medium leading-none tracking-tight text-slate-50 sm:text-6xl">
+              Open<span className="text-openan">AN</span>
+            </span>
+          </div>
+          <p className="mt-3 text-xs font-medium tracking-[0.08em] text-slate-500">
+            版本 <span className="numeric text-slate-400">{APP_VERSION}</span>
+          </p>
           <p className="mt-5 text-2xl font-semibold tracking-tight text-slate-50 sm:text-3xl">社区运营概览</p>
         </div>
-        <div className="flex shrink-0 flex-wrap items-center gap-2 lg:flex-col lg:items-end">
+        <div className="flex shrink-0 flex-col items-start gap-2 lg:items-end">
           <Badge tone="brand">数据契约 v1</Badge>
+          <div className="flex flex-col items-start gap-1.5 lg:items-end">
+            <FreshnessItem
+              label="GitHub"
+              dotClass="bg-brand-500"
+              updatedAt={summary.data?.githubUpdatedAt}
+              isLoading={summary.isLoading}
+              sourceFile="github-events.json"
+            />
+            <FreshnessItem
+              label="Confluence"
+              dotClass="bg-accent-500"
+              updatedAt={summary.data?.confluenceUpdatedAt}
+              isLoading={summary.isLoading}
+              sourceFile="confluence-accounts.json"
+            />
+          </div>
           {SHOW_DATA_UPDATED_AT && summary.data ? (
             <span className="text-xs text-slate-500">
               数据更新于 {formatDateTime(summary.data.updatedAt)}
@@ -99,8 +160,8 @@ export function HomePage() {
               贡献组织
             </h2>
             <p className="mt-1.5 max-w-2xl text-xs leading-relaxed text-slate-400">
-              展示全部在榜组织，按运营指定的展示顺序排列；卡片直出代码贡献量、Confluence
-              贡献量与各维度 top3 贡献者。
+              展示全部在榜组织，按运营指定的展示顺序排列；卡片按平台分成两个区块：GitHub（代码量 /
+              提交数 / 贡献总人数）与 Confluence（编辑次数 / 贡献人数），各带 top3 贡献者。
             </p>
           </div>
           {organizations.data ? (

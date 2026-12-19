@@ -3,10 +3,12 @@ import { HomeSummary, SummitSummary } from '../../contract/entities';
 import { isIndependentDeveloper } from '../../common/effective-org';
 import {
   CONTRIBUTOR_CONTRIBUTION_PORT,
+  DATA_FRESHNESS_PORT,
   HOME_METRIC_PORT,
   SUMMIT_PORT,
 } from '../../providers/tokens';
 import { ContributorContributionPort } from '../../providers/ports/contributor-contribution.port';
+import { DataFreshnessPort } from '../../providers/ports/data-freshness.port';
 import { HomeMetricPort } from '../../providers/ports/home-metric.port';
 import { SummitPort } from '../../providers/ports/summit.port';
 
@@ -19,6 +21,7 @@ export class HomeService {
     @Inject(SUMMIT_PORT) private readonly summits: SummitPort,
     @Inject(CONTRIBUTOR_CONTRIBUTION_PORT)
     private readonly contributorContributions: ContributorContributionPort,
+    @Inject(DATA_FRESHNESS_PORT) private readonly dataFreshness: DataFreshnessPort,
   ) {}
 
   /**
@@ -31,13 +34,15 @@ export class HomeService {
    * **不带 `delta` / `deltaDirection`**：环比须基于历史快照（07 §2.2 P1 待办 ②），
    * 不得由「当前值 − 上次值」伪造。出参形状不变，前端趋势药丸自动隐藏（`StatCard` 对 `delta` 判空）。
    *
-   * ⚠️ `updatedAt` 仍取 `home.json` 的文件时间，而本数字的新鲜度取决于
-   * `github-accounts.json` + 认领边——两者可能不同步（登记为 ADR-0017 遗留债 7）。
+   * ⚠️ `updatedAt` 仍取 `home.json` 的文件时间（人工维护，不代表采集新鲜度）；
+   * 两个**来源各自的刷新时间**由 `githubUpdatedAt` / `confluenceUpdatedAt` 单独下发
+   * （分别取 `github-events.json` / `confluence-accounts.json` 的信封 updatedAt）。
    */
   async getSummary(): Promise<HomeSummary> {
-    const [{ data, updatedAt }, githubAccounts] = await Promise.all([
+    const [{ data, updatedAt }, githubAccounts, freshness] = await Promise.all([
       this.homeMetric.getHomeMetrics(),
       this.contributorContributions.getContributorContributions({}),
+      this.dataFreshness.getDataFreshness(),
     ]);
 
     const independentDevelopers = githubAccounts.filter(isIndependentDeveloper).length;
@@ -47,6 +52,9 @@ export class HomeService {
       externalDeveloperCount: { value: independentDevelopers, unit: '人' },
       summitCount: data.summitCount,
       useCaseCount: data.useCaseCount,
+      // 两个来源各自刷新时间：GitHub = github-events.json，Confluence = confluence-accounts.json
+      githubUpdatedAt: freshness.github,
+      confluenceUpdatedAt: freshness.confluence,
       nextSummit: await this.resolveNextSummit(data.nextSummitId),
       updatedAt,
     };

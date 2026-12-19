@@ -9,12 +9,13 @@ import type { OrganizationCard, OrganizationTopContributor } from '@/types/contr
 /**
  * 组织卡片墙（ADR-0016）：
  * - 顺序由后端按 displayOrder 排好，前端直接渲染、不做二次排序；
- * - 卡片直出代码贡献量（commits）与 Confluence 贡献量（编辑量）两个原始指标，
- *   二者恒为**全量口径**（累计），不受活跃度页区间筛选影响（ADR-0018 决策 7）；
- * - 每维度 top3 贡献者（两栏各 3 行：20px 头像 + 姓名 + 数字，不可点击）；
+ * - 卡片按平台拆成**两个区块**（v1.45）：
+ *   - GitHub 区块：代码量（linesChanged）/ 提交数（commits）/ 贡献总人数（githubContributorCount）；
+ *   - Confluence 区块：编辑次数（confluenceEdits）/ 贡献人数（confluenceContributorCount）；
+ *   两个「人数」都由服务端按生效归属去重派生，前端只展示；
+ * - 每个区块各带该维度 top3 贡献者（20px 头像 + 姓名 + 数字，不可点击）；
  * - 两项贡献量均为 0 的组织显示「暂无贡献」灰色徽章；
- * - 卡片文字在初版基础上再放大一档（标题 1.2rem、描述 text-base、指标行与 top3 text-sm）；
- * - 内容顶对齐：贡献面板紧跟徽章/描述区，剩余空白留在底部链接行上方（链接行仍钉底）；
+ * - 所有数字恒为**全量口径**（累计），区块右上角标「累计」，不受活跃度页区间筛选影响（ADR-0018 决策 7）；
  * - 首页改版「零动效」：无进场动画、无 hover 位移，仅保留颜色/边框的即时反馈。
  */
 
@@ -55,11 +56,11 @@ function TopAvatar({ src, name }: { src?: string; name: string }) {
   );
 }
 
-/** top3 单维度栏：列头 + 至多 3 行（头像 + 姓名 + 数字）；该维度无人时显示「—」占位 */
-function TopColumn({ title, items }: { title: string; items: OrganizationTopContributor[] }) {
+/** 单维度 top3 列表：标签 + 至多 3 行（头像 + 姓名 + 数字）；该维度无人时显示「—」占位 */
+function TopList({ title, items }: { title: string; items: OrganizationTopContributor[] }) {
   return (
     <div className="min-w-0">
-      <div className="text-xs font-medium text-slate-400">{title}</div>
+      <div className="text-[0.7rem] font-medium text-slate-400">{title}</div>
       <ul className="mt-1.5 space-y-1.5">
         {items.length === 0 ? (
           <li className="flex h-5 items-center text-sm text-slate-500">—</li>
@@ -81,7 +82,26 @@ function TopColumn({ title, items }: { title: string; items: OrganizationTopCont
   );
 }
 
-/** 指标行：标签 text-xs（放大一档），数字强调；value 缺失显示「—」 */
+/** 区块内的单个数字：标签在上、数值 + 单位在下；value 缺失显示「—」 */
+function MetricStat({ label, value, unit }: { label: string; value?: number; unit: string }) {
+  return (
+    <div className="min-w-0">
+      <p className="truncate text-[0.7rem] text-slate-400" title={label}>
+        {label}
+      </p>
+      {typeof value === 'number' ? (
+        <p className="numeric mt-1 text-lg font-semibold leading-none tracking-tight text-slate-100">
+          {formatNumber(value)}
+          <span className="ml-1 text-[0.7rem] font-normal tracking-normal text-slate-500">{unit}</span>
+        </p>
+      ) : (
+        <p className="mt-1 text-lg font-semibold leading-none text-slate-500">—</p>
+      )}
+    </div>
+  );
+}
+
+/** 指标行：标签 text-xs（放大一档），数字强调；value 缺失显示「—」（独立开发者卡的人数行沿用） */
 function MetricRow({ label, value, unit }: { label: string; value?: number; unit: string }) {
   return (
     <div className="flex items-center justify-between text-sm">
@@ -98,24 +118,76 @@ function MetricRow({ label, value, unit }: { label: string; value?: number; unit
   );
 }
 
-/** 两项贡献量 + 各维度 top3；header 用于独立开发者卡追加「人数」行 */
+/** 平台区块：标题（色点 + 平台名 + 「累计」角标）+ 指标格 + 该维度 top3 */
+function PlatformSection({
+  title,
+  dotClass,
+  metrics,
+  topTitle,
+  topItems,
+}: {
+  title: string;
+  dotClass: string;
+  metrics: Array<{ label: string; value?: number; unit: string }>;
+  topTitle: string;
+  topItems: OrganizationTopContributor[];
+}) {
+  return (
+    <section className="rounded-xl border border-ink-950/[0.07] bg-ink-950/[0.025] p-3.5">
+      <header className="flex items-center justify-between gap-2">
+        <h4 className="flex items-center gap-1.5 text-xs font-semibold tracking-tight text-slate-200">
+          <span className={cn('h-1.5 w-1.5 shrink-0 rounded-full', dotClass)} aria-hidden />
+          {title}
+        </h4>
+        <span className="text-[0.6rem] font-medium uppercase tracking-[0.14em] text-slate-500">
+          累计
+        </span>
+      </header>
+      <div
+        className={cn(
+          'mt-3 grid gap-2',
+          metrics.length >= 3 ? 'grid-cols-3' : 'grid-cols-2',
+        )}
+      >
+        {metrics.map((metric) => (
+          <MetricStat key={metric.label} {...metric} />
+        ))}
+      </div>
+      <div className="mt-3 border-t border-ink-950/[0.06] pt-3">
+        <TopList title={topTitle} items={topItems} />
+      </div>
+    </section>
+  );
+}
+
+/** 两个平台区块；header 用于独立开发者卡追加「人数」行 */
 function ContributionPanel({ org, header }: { org: OrganizationCard; header?: ReactNode }) {
   return (
-    <>
-      <div className="space-y-2">
-        {header}
-        {/*
-          首页恒为**全量口径**（本页没有区间筛选器，ADR-0018 决策 7）：标签带「累计」二字，
-          免得用户在活跃度页选了区间后拿两页数字互相对不上时无从解释。
-        */}
-        <MetricRow label="代码贡献量（累计）" value={org.commits ?? 0} unit="次提交" />
-        <MetricRow label="Confluence 贡献量（累计）" value={org.confluenceEdits ?? 0} unit="次编辑" />
-      </div>
-      <div className="mt-4 grid grid-cols-2 gap-3 border-t border-ink-950/[0.06] pt-3.5">
-        <TopColumn title="代码 top3" items={org.topContributors?.github ?? []} />
-        <TopColumn title="文档 top3" items={org.topContributors?.confluence ?? []} />
-      </div>
-    </>
+    <div className="space-y-3">
+      {header}
+      {/* 首页恒为**全量口径**：区块角标写「累计」，与活跃度页区间视图明确区分（ADR-0018 决策 7） */}
+      <PlatformSection
+        title="GitHub"
+        dotClass="bg-brand-500"
+        metrics={[
+          { label: '代码量', value: org.linesChanged ?? 0, unit: '行' },
+          { label: '提交数', value: org.commits ?? 0, unit: '次' },
+          { label: '贡献总人数', value: org.githubContributorCount ?? 0, unit: '人' },
+        ]}
+        topTitle="代码 top3"
+        topItems={org.topContributors?.github ?? []}
+      />
+      <PlatformSection
+        title="Confluence"
+        dotClass="bg-accent-500"
+        metrics={[
+          { label: '编辑次数', value: org.confluenceEdits ?? 0, unit: '次' },
+          { label: '贡献人数', value: org.confluenceContributorCount ?? 0, unit: '人' },
+        ]}
+        topTitle="文档 top3"
+        topItems={org.topContributors?.confluence ?? []}
+      />
+    </div>
   );
 }
 
@@ -189,7 +261,7 @@ function OrganizationTile({ org }: { org: OrganizationCard }) {
  * 独立开发者卡片（伪组织 unattributed，type='individual'）。
  * 中性色 + 个人图标，与组织卡片视觉区分；人数来自 home/summary 的 externalDeveloperCount
  * （ADR-0017 起为**读时派生**：生效归属 = `unattributed` 且非机器人），
- * 两项贡献量与 top3 取 unattributed 桶（ADR-0016；top3 已由 API 侧排除机器账号，ADR-0017 决策 5）。
+ * 两个平台区块与 top3 取 unattributed 桶（ADR-0016；top3 已由 API 侧排除机器账号，ADR-0017 决策 5）。
  */
 function IndividualTile({
   org,
