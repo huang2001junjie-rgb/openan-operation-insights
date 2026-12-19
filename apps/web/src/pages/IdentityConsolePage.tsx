@@ -111,7 +111,9 @@ export function IdentityConsolePage() {
     const map = new Map<string, IdentityCandidate>();
     const data = candidates.data;
     if (!data) return map;
-    for (const list of [data.github, data.confluence, data.meeting]) {
+    // 例会已移出认领范围（2026-12-18）：`data.meeting` 恒为空，不再进索引；
+    // 抽屉里的存量 `meeting` 认领边回落 `claim.displayName` / `accountKey` 渲染
+    for (const list of [data.github, data.confluence]) {
       for (const item of list) map.set(`${item.source}:${item.accountKey}`, item);
     }
     return map;
@@ -208,7 +210,7 @@ export function IdentityConsolePage() {
       <PageHeading
         eyebrow="身份匹配"
         title="身份匹配控制台"
-        description="以自然人为最基本单位，把 GitHub / Confluence / 例会人名认领到同一自然人，并把开发者收纳进组织档案。两个模式共享同一份归属数据，变更即时落盘。"
+        description="以自然人为最基本单位，把 GitHub / Confluence 账号认领到同一自然人，并把开发者收纳进组织档案。两个模式共享同一份归属数据，变更即时落盘。"
         actions={
           <button
             type="button"

@@ -27,7 +27,7 @@ _Avoid_: 出席率, 到会率, 参会人数（与 member 出席计数混用）
 **需求级事实 (Requirement-level Fact)**: 需求口径的**行级原子事实**：「某账号在某页某需求行的 `Contacts` 列被 @ 提及」，一条 = 一行 × 一个提及账号（幂等键 `pageId+rowIndex+accountId`，行内重复提及折叠）。落盘 `data/confluence-requirements.json`（ADR-0021），**唯一读路径是个人模式的需求明细**（恒全历史、无时间维度）；与「需求 (Requirement)」的**账号级累计计数**并存但口径独立——组织级 / 账号级仍读 `confluence-accounts.json`。`release` 解析不到为 `null`（显式「—」不 guess）；页面 URL **不落盘**，读时按 `confluence.baseUrl + pageId` 派生；文件缺失是「**待采集**」态（空数组 + `updatedAt=null`），非错误。
 _Avoid_: 需求明细（未点明与账号级计数的并存差异）, 需求事件
 
-**认领 (Claim)**: 运营人工把某个来源账号（GitHub `githubId` / Confluence `accountId` / 例会人名原文）判定为某个自然人，结果作为一条**认领边**写入人工维护的 `data/identity-claims.json`（由 `source` + `accountKey` 指称来源账号）。采集器只读该表，不做自动匹配。**解除认领 = 物理删除该边**，账号随即回到候选池。
+**认领 (Claim)**: 运营人工把某个来源账号（GitHub `githubId` / Confluence `accountId`）判定为某个自然人，结果作为一条**认领边**写入人工维护的 `data/identity-claims.json`（由 `source` + `accountKey` 指称来源账号）。采集器只读该表，不做自动匹配。**解除认领 = 物理删除该边**，账号随即回到候选池。⚠️ **例会已移出认领范围（2026-12-18）**：不再新建 `source = 'meeting'`（`accountKey` = 例会人名原文）的边；存量边原样保留、仍可读可解除（`IdentitySource` 枚举与落盘校验不变）。
 _Avoid_: 绑定, 关联, 自动匹配, 合并
 
 **自然人 (Person)**: 跨来源被认定为同一个人的身份根，由不可变的人工分配标识 `personId` 指称（取可读 slug，重名时末尾加数字）；档案存于 `data/persons.json`，含展示名 `displayName` 与归属组织 `orgId`（可空）。一经创建仅可改名与调整归属，删除为不可逆物理删除（仅限误建）。
@@ -81,7 +81,7 @@ _Avoid_: 脏数据, 异常行
 **组织花名册 (Org Roster)**: 「组织 → 其下开发者」的**派生视图**，由 `Person.orgId` 分组得到，不落盘。"查询组织下所有 dev"即读该视图，写入仍只经由 `Person.orgId`。
 _Avoid_: 落盘的组织成员列表
 
-**候选池 (Candidate Pool)**: 待认领 / 已认领的来源账号集合，由 `github-accounts.json`、`confluence-accounts.json`（账号级，ADR-0010）与 `meetings.json` **实时派生**，不落盘、零维护。按来源分三组，顺序固定为 **GitHub → Confluence → Meeting**；支持 `?source=confluence` 深链预选分组（供活跃页「去账号认领」入口落地）。每条 GitHub / Confluence 候选带**采集口径归属**（`orgId` / `orgName`，Confluence 另带 `orgSource`），`claimedBy` 带各认领自然人的归属（ADR-0014）；认领目标归属与候选采集归属不一致时，认领前弹模态确认（**提醒不阻断**），自然人未归属时提供「认领并归属到该组织」快捷路径（先认领、成功后再改归属）。分组内按 `claimedBy` 是否为空分「已认领 / 待认领」两小节，**待认领小节以黄色大框强调**（颜色约定见「待认领」词条）。
+**候选池 (Candidate Pool)**: 待认领 / 已认领的来源账号集合，由 `github-accounts.json` 与 `confluence-accounts.json`（账号级，ADR-0010）**实时派生**，不落盘、零维护。按来源分两组，顺序固定为 **GitHub → Confluence**；支持 `?source=confluence` 深链预选分组（供活跃页「去账号认领」入口落地）。⚠️ **例会已移出认领范围（2026-12-18）**：不再从 `meetings.json` 派生候选，接口 `meeting` 字段保留但恒为空数组，前端不渲染该分组（`?source=meeting` 被忽略）。每条 GitHub / Confluence 候选带**采集口径归属**（`orgId` / `orgName`，Confluence 另带 `orgSource`），`claimedBy` 带各认领自然人的归属（ADR-0014）；认领目标归属与候选采集归属不一致时，认领前弹模态确认（**提醒不阻断**），自然人未归属时提供「认领并归属到该组织」快捷路径（先认领、成功后再改归属）。分组内按 `claimedBy` 是否为空分「已认领 / 待认领」两小节，**待认领小节以黄色大框强调**（颜色约定见「待认领」词条）。
 _Avoid_: 账号表
 
 **待认领 (Pending Claim)**: `claimedBy` 为空的候选账号——尚无任何认领边指称它的来源账号。候选池每个来源分组的「待认领」小节收纳全部未认领账号，以**黄色大框**（amber 边框 + 浅黄底）整体框起，小节内行卡片统一浅底；候选池头部与分组头的「待认领 N」计数同步黄色。**黄色在认领界面是待认领的专属语义**：行级冲突与归属不一致确认弹窗一律红色（rose），降级警告等真警示才用琥珀；在认领界面新增黄色元素前先对照本条。

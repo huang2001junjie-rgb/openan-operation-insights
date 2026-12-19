@@ -8,8 +8,6 @@ import {
   IdentityCandidateOwner,
   IdentityCandidatesData,
   IdentityClaim,
-  MeetingAttendanceMatrix,
-  MeetingIdentityCandidate,
   Organization,
   Person,
 } from '../../contract/entities';
@@ -18,7 +16,6 @@ import {
   CONFLUENCE_ACCOUNTS_REPOSITORY,
   CONTRIBUTORS_REPOSITORY,
   IDENTITY_CLAIMS_REPOSITORY,
-  MEETINGS_REPOSITORY,
   ORGANIZATIONS_REPOSITORY,
   PERSONS_REPOSITORY,
 } from '../../repositories/repository.tokens';
@@ -35,6 +32,12 @@ function candidateKey(source: string, accountKey: string): string {
  *
  * `confluence` 分组读**账号级** `confluence-accounts.json`（ADR-0010）：
  * 候选的 `accountKey` 即 `accountId`，与认领边口径一致。
+ *
+ * ⚠️ **例会已移出认领范围（2026-12-18）**：不再从 `meetings.json` 派生候选，
+ * `meeting` 字段**保留但恒为空数组**（契约与前端类型不变）。原因：候选键是台账列名
+ * **原文**，列名一改（如「人名(组织)」→「组织(人名)」）存量认领边就再也对不上候选，
+ * 候选池会把已认领的人名重新显示成「待认领」。存量 `meeting` 认领边**原样保留**、
+ * 仍可读可解除，写侧由 `CreateClaimDto` 拒绝新建。
  */
 @Injectable()
 export class CandidateService {
@@ -44,7 +47,6 @@ export class CandidateService {
     @Inject(CONTRIBUTORS_REPOSITORY) private readonly contributors: JsonRepository<Contributor[]>,
     @Inject(CONFLUENCE_ACCOUNTS_REPOSITORY)
     private readonly confluenceAccounts: JsonRepository<ConfluenceAccount[]>,
-    @Inject(MEETINGS_REPOSITORY) private readonly meetings: JsonRepository<MeetingAttendanceMatrix>,
     @Inject(PERSONS_REPOSITORY) private readonly persons: JsonRepository<Person[]>,
     @Inject(IDENTITY_CLAIMS_REPOSITORY) private readonly claims: JsonRepository<IdentityClaim[]>,
     @Inject(ORGANIZATIONS_REPOSITORY)
@@ -60,10 +62,9 @@ export class CandidateService {
     // 组织展示名（ADR-0014）：档案不可用时降级为 null，候选仍带 orgId
     const orgNameById = await this.loadOrgNames(warnings);
 
-    const [github, confluence, meeting] = await Promise.all([
+    const [github, confluence] = await Promise.all([
       this.loadGithub(warnings, orgNameById),
       this.loadConfluence(warnings, orgNameById),
-      this.loadMeeting(warnings),
     ]);
 
     const personById = new Map(persons.data.map((person) => [person.personId, person]));
@@ -84,7 +85,8 @@ export class CandidateService {
     return {
       github: this.attach(github, ownersByKey),
       confluence: this.attach(confluence, ownersByKey),
-      meeting: this.attach(meeting, ownersByKey),
+      // 例会已移出认领范围（2026-12-18）：恒为空数组，字段保留以兼容既有契约与前端类型
+      meeting: [],
       warnings,
     };
   }
@@ -172,24 +174,6 @@ export class CandidateService {
     } catch (error) {
       warnings.push('confluence 数据源不可用，已降级为空');
       this.logger.warn(`confluence 候选降级：${(error as Error).message}`);
-      return [];
-    }
-  }
-
-  private async loadMeeting(warnings: string[]): Promise<MeetingIdentityCandidate[]> {
-    try {
-      const { data } = await this.meetings.read();
-      const seen = new Set<string>();
-      const list: MeetingIdentityCandidate[] = [];
-      for (const name of data.columns) {
-        if (seen.has(name)) continue;
-        seen.add(name);
-        list.push({ source: 'meeting', accountKey: name, displayName: name, claimedBy: [] });
-      }
-      return list;
-    } catch (error) {
-      warnings.push('meeting 数据源不可用，已降级为空');
-      this.logger.warn(`meeting 候选降级：${(error as Error).message}`);
       return [];
     }
   }

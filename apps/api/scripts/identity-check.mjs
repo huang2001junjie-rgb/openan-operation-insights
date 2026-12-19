@@ -173,7 +173,23 @@ async function scenarioClaims() {
   check('认领成功', claim.claimId.startsWith('clm_') && claim.personId === person.personId, claim.claimId);
 
   await expectCode('重复认领 → 40901', () => svc.createClaim({ personId: person.personId, source: 'github', accountKey: '22441124' }), 40901);
-  await expectCode('认领不存在的人 → 40403', () => svc.createClaim({ personId: 'ghost', source: 'meeting', accountKey: 'x' }), 40403);
+  await expectCode('认领不存在的人 → 40403', () => svc.createClaim({ personId: 'ghost', source: 'confluence', accountKey: 'x' }), 40403);
+
+  // 例会已移出认领范围（2026-12-18）：写侧边界（DTO）拒绝新建 meeting 认领，存量边原样保留、仍可读可解除
+  const { CreateClaimDto } = await import(pathTo('modules/identity/dto/create-claim.dto.js'));
+  const { validateSync } = await import('class-validator');
+  const claimDto = (source) => Object.assign(new CreateClaimDto(), { personId: 'someone', source, accountKey: 'k' });
+  const meetingErrors = validateSync(claimDto('meeting'));
+  check(
+    '新建认领拒绝 meeting 来源',
+    meetingErrors.some((error) => error.property === 'source'),
+    `errors=${meetingErrors.map((error) => error.property).join(',') || 'none'}`,
+  );
+  check(
+    'github / confluence 仍可新建',
+    validateSync(claimDto('github')).length === 0 && validateSync(claimDto('confluence')).length === 0,
+    'no errors',
+  );
 
   const withCount = await svc.listPersons({});
   check('claimCount 派生', withCount.find((p) => p.personId === person.personId)?.claimCount === 1, 'count=1');
@@ -203,7 +219,6 @@ async function scenarioCandidates() {
   const cand = new CandidateService(
     repos.contributors,
     repos.confluenceAccounts,
-    repos.meetings,
     repos.persons,
     repos.claims,
     repos.organizations,
@@ -215,7 +230,8 @@ async function scenarioCandidates() {
 
   const data = await cand.getCandidates();
   check('github 候选 2 条', data.github.length === 2, `len=${data.github.length}`);
-  check('meeting 去重后 2 条', data.meeting.length === 2, `len=${data.meeting.length}`);
+  // 例会已移出认领范围（2026-12-18）：meetings.json 存在（3 列、去重后 2 个人名）也不再派生候选
+  check('meeting 恒为空（已移出认领范围）', data.meeting.length === 0, `len=${data.meeting.length}`);
   check('confluence 候选 2 条', data.confluence.length === 2, `len=${data.confluence.length}`);
   const feiguo = data.confluence.find((c) => c.accountKey === 'acc-feiguo');
   check('confluence 候选携带采集口径归属', feiguo?.orgId === 'huawei' && feiguo?.orgSource === 'alias' && feiguo?.orgName === 'Huawei', JSON.stringify({ orgId: feiguo?.orgId, orgSource: feiguo?.orgSource, orgName: feiguo?.orgName }));
@@ -236,7 +252,6 @@ async function scenarioCandidates() {
   const degraded = new CandidateService(
     degradedRepos.contributors,
     degradedRepos.confluenceAccounts,
-    degradedRepos.meetings,
     degradedRepos.persons,
     degradedRepos.claims,
     degradedRepos.organizations,
