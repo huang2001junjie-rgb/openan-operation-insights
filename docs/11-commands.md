@@ -56,7 +56,7 @@ cd apps/api && npm run collect:github     # 进入子包写法
 | `collect:github` / `:full`、`collect:wiki` / `:full` / `:probe` | ✅ 需要 |
 | `collect:github:dev` / `:dev:full`、`collect:wiki:dev` / `:dev:probe` | ❌ 不需要（ts-node） |
 | `collect:github:check`、`collect:wiki:check`、`identity:check`、`person:check` | ✅ 需要（脚本直接加载 `dist/`） |
-| `collect:meetings`、`backfill:github-repo-ids`、`migrate:github-events-v2` | ❌ 不需要（ts-node / 纯 Node） |
+| `collect:meetings`、`backfill:github-repo-ids`、`migrate:github-events-v2`、`prune:meeting-claims` | ❌ 不需要（ts-node / 纯 Node） |
 | `smoke` | 需要**已构建并启动**的 API 服务 |
 
 ---
@@ -99,7 +99,7 @@ cd apps/api && npm run collect:github     # 进入子包写法
 | --- | --- | --- | --- |
 | `npm run collect:github:check` | GitHub 采集写路径 + 落盘结构 + 事件明细 | `76/76 通过` | ❌ 不联网、无需 token |
 | `npm run collect:wiki:check` | Confluence 选页 / 两维取数 / 归属 / 幂等 / 需求级事实 | `全部通过（91 项）` | ❌ 不联网、无需 token |
-| `npm run identity:check` | 身份认领 / 生效归属 / 候选池 / 花名册 / 区间口径 | `71/71 通过` | ❌ 不联网、无需启动服务 |
+| `npm run identity:check` | 身份认领 / 生效归属 / 候选池 / 花名册 / 区间口径 | `73/73 通过` | ❌ 不联网、无需启动服务 |
 | `npm run person:check` | 个人模式四个 `/api/person-*` 端点 | `66 通过 / 0 失败` | ❌ 不联网、无需启动服务 |
 | `npm run smoke` | 运行中服务的核心端点与响应信封 | `26/26` | ✅ 需先启动 API（可不含外网） |
 
@@ -111,8 +111,9 @@ cd apps/api && npm run collect:github     # 进入子包写法
 | --- | --- | --- |
 | `npm run backfill:github-repo-ids` | `github-accounts.json` v1 → v2：从 `data/.sync-state.json.personRepos` 回填 `repoIds` | **dry-run**（只报告）；`--write` 落盘 |
 | `npm run migrate:github-events-v2` | `github-events.json` 信封 `schemaVersion` 1 → 2（`timestamp` 升必填） | **dry-run**；`--write` 落盘 |
+| `npm run prune:meeting-claims` | 删除 `identity-claims.json` 中全部 `source = 'meeting'` 的认领边（例会已移出认领范围，2026-12-18） | **dry-run**（只报告）；`--write` 落盘（先备份 → 原子替换 → 写后自检） |
 
-> 两者均已在现网 `data/` 执行过，保留只为**可复现**与将来重建环境。执行前后状态见 [ADR-0017](./adr/0017-github-effective-attribution-read-time-derivation.md) / [ADR-0018](./adr/0018-time-range-read-time-slicing.md)。
+> 三者均已在现网 `data/` 执行过（`prune:meeting-claims` 于 2026-12-19 在部署机删除 8 条边），保留只为**可复现**与将来重建环境。执行前后状态见 [ADR-0017](./adr/0017-github-effective-attribution-read-time-derivation.md) / [ADR-0018](./adr/0018-time-range-read-time-slicing.md) / 本文 §5.3。
 
 ### 2.5 部署相关
 
@@ -163,6 +164,7 @@ npm run collect:wiki:check -w @openan/api
 npm run collect:meetings -w @openan/api
 npm run backfill:github-repo-ids -w @openan/api
 npm run migrate:github-events-v2 -w @openan/api
+npm run prune:meeting-claims -w @openan/api   # 默认 dry-run；加 -- --write 落盘（仅部署机）
 npm run identity:check -w @openan/api
 npm run person:check -w @openan/api
 npm run smoke -w @openan/api                # 需先启动 API
@@ -286,7 +288,7 @@ npm run start -w @openan/api     # 启动日志中查看自检清单 / WARN / ER
 
 ## 5. 一次性迁移详解
 
-两个脚本遵循同一套安全设计：**默认 dry-run**、`--write` 才落盘、临时文件 + rename 原子切换、`updatedAt` 原样保留、幂等。
+三个脚本遵循同一套安全设计：**默认 dry-run**、`--write` 才落盘、临时文件 + rename 原子切换、幂等；前两个保留信封 `updatedAt` 原样，`prune:meeting-claims` 则按 `JsonRepository` 的写盘语义把 `updatedAt` 刷成当前时刻（与在控制台逐条解除认领一致）。
 
 ### 5.1 `backfill:github-repo-ids`
 
@@ -309,6 +311,20 @@ npm run migrate:github-events-v2 -w @openan/api -- --write # 落盘
 - **只抬信封 `schemaVersion`，记录逐条不动**，也不校验记录。
 - 若存量真有缺失 `timestamp` 的记录，抬版本后读侧会 `50001` fail-fast，届时重跑 `collect:github:full`（采集期会整条拒绝缺时间事件并 `WARN` + 游标 `untimedEvents` 计数）。
 
+### 5.3 `prune:meeting-claims`
+
+```bash
+npm run prune:meeting-claims -w @openan/api            # 只报告
+npm run prune:meeting-claims -w @openan/api -- --write # 落盘
+```
+
+- **只删 `source === 'meeting'` 的认领边**，其余边逐字原样保留（含未知字段）；`meetings.json` / `persons.json` / `organizations.json` **一律不动**。
+- 结构不符预期即**拒绝猜测**、退出码 1 且不写盘：`schemaVersion ≠ 1`、任一条边缺 `claimId` / `personId` / `source` / `accountKey` / `createdAt`、`data` 不是数组、JSON 非法、文件不存在。
+- 写盘前把原文件**逐字节备份**到 `--backup-dir`（默认 `<仓库根>/../backups/manual`，刻意**不在 `data/` 内**，避免被每日 tar 覆盖）；临时文件 + rename 原子替换；写后**回读自检**，不通过则退出码 1 并打印回滚命令。
+- 向 `data/.identity-audit.jsonl` 追加 `claim.delete` 审计行（写失败只告警，不影响主操作）；信封 `updatedAt` 刷成当前时刻。
+- 幂等：已无 meeting 边时报告 0 条并直接退出，不写盘、不产生备份。
+- ⚠️ **只能在部署机执行**（`10` §2 唯一写入者）。可选参数：`--data-dir=`（默认 `<仓库根>/data` 或 `DATA_DIR`）、`--backup-dir=`（默认 `<仓库根>/../backups/manual` 或 `BACKUP_DIR`）。
+
 ---
 
 ## 6. 常用组合
@@ -320,7 +336,7 @@ npm install
 npm run build
 npm run collect:github:check -w @openan/api   # 76/76
 npm run collect:wiki:check -w @openan/api     # 91 项
-npm run identity:check -w @openan/api         # 71/71
+npm run identity:check -w @openan/api         # 73/73
 npm run person:check -w @openan/api           # 66 项
 npm run collect:github -w @openan/api         # 无游标 → 自动全量
 npm run collect:wiki -w @openan/api           # 恒全量
@@ -372,6 +388,7 @@ npm run smoke -w @openan/api                  # 需已启动 API
 | `smoke` | `apps/api/scripts/smoke.mjs` | 05 §7 验收、04 §5 |
 | `backfill:github-repo-ids` | `apps/api/scripts/backfill-github-repo-ids.mjs` | 04 §1.1、05 §4、07 P2、ADR-0017 决策 15 |
 | `migrate:github-events-v2` | `apps/api/scripts/bump-github-events-schema.mjs` | 04 §1.1、06、07 P9、ADR-0018 决策 4 |
+| `prune:meeting-claims` | `apps/api/scripts/prune-meeting-claims.mjs` | 04 §3.10 / §5.3.11 / §5.3.14 ④、07 §2.5 P6、10 §2 / §4 |
 
 > `apps/api/scripts/confluence-probe.mjs` 已于 2026-09-28 废弃（文件头注明），未挂 npm script，**不要使用**；日常口径核对请用 `collect:wiki:probe`。
 
@@ -380,7 +397,7 @@ npm run smoke -w @openan/api                  # 需已启动 API
 ## 8. 已知不一致与维护约定
 
 1. **旧文件已合并**：根目录 `NPM_COMMANDS.md` 现仅保留跳转说明，内容已全部并入本篇。合并时清除的过时表述包括：把 `collect:github` / `collect:wiki` 写成「增量采集」（后者恒全量、`incremental` 直接报错）、`collect:github:check` 期望值 `46/46`（现 `76/76`）、漏登记两个一次性迁移脚本、未说明 `smoke` 需先启动 API。新增 / 改名命令时，**先改 `package.json`，再同步本篇**；不要再在根目录新增第二份命令清单。
-2. **断言数在多篇文档中出现过历史值**：`identity:check` 在 [03 §12](./03-backend-design.md) / [ADR-0018](./adr/0018-time-range-read-time-slicing.md) 写 `68`（当时值），[05 §5.4](./05-integration-roadmap.md) 与 v1.41 版本记录为 `71`（当前值）。**当前以本篇 §2.3 为准**，根因排查时以脚本尾部输出为准。
+2. **断言数在多篇文档中出现过历史值**：`identity:check` 在 [03 §12](./03-backend-design.md) / [ADR-0018](./adr/0018-time-range-read-time-slicing.md) 写 `68`（当时值），[05 §5.4](./05-integration-roadmap.md) 与 v1.41 版本记录为 `71`（当时值）。**当前以本篇 §2.3 为准**，根因排查时以脚本尾部输出为准。
 3. **`06` 的收录范围**只含未解决项；命令相关问题若已关闭，不在 `06` 中，按 §9 版本记录追溯。
 4. 新增命令的登记要求：
    - 在本篇 §2 对应分类表中加一行（命令 / 作用 / 前置 / 凭据）；
