@@ -27,7 +27,7 @@ _Avoid_: 出席率, 到会率, 参会人数（与 member 出席计数混用）
 **需求级事实 (Requirement-level Fact)**: 需求口径的**行级原子事实**：「某账号在某页某需求行的 `Contacts` 列被 @ 提及」，一条 = 一行 × 一个提及账号（幂等键 `pageId+rowIndex+accountId`，行内重复提及折叠）。落盘 `data/confluence-requirements.json`（ADR-0021），**唯一读路径是个人模式的需求明细**（恒全历史、无时间维度）；与「需求 (Requirement)」的**账号级累计计数**并存但口径独立——组织级 / 账号级仍读 `confluence-accounts.json`。`release` 解析不到为 `null`（显式「—」不 guess）；页面 URL **不落盘**，读时按 `confluence.baseUrl + pageId` 派生；文件缺失是「**待采集**」态（空数组 + `updatedAt=null`），非错误。
 _Avoid_: 需求明细（未点明与账号级计数的并存差异）, 需求事件
 
-**认领 (Claim)**: 运营人工把某个来源账号（GitHub `githubId` / Confluence `accountId`）判定为某个自然人，结果作为一条**认领边**写入人工维护的 `data/identity-claims.json`（由 `source` + `accountKey` 指称来源账号）。采集器只读该表，不做自动匹配。**解除认领 = 物理删除该边**，账号随即回到候选池。⚠️ **例会已移出认领范围（2026-12-18）**：不再新建 `source = 'meeting'`（`accountKey` = 例会人名原文）的边；存量边原样保留、仍可读可解除（`IdentitySource` 枚举与落盘校验不变）。
+**认领 (Claim)**: 运营人工把某个来源账号（GitHub `githubId` / Confluence `accountId`）判定为某个自然人，结果作为一条**认领边**写入人工维护的 `data/identity-claims.json`（由 `source` + `accountKey` 指称来源账号）。采集器只读该表，不做自动匹配。**解除认领 = 物理删除该边**，账号随即回到候选池。⚠️ **例会已移出认领范围（2026-12-18）**：不再新建 `source = 'meeting'`（`accountKey` = 例会人名原文）的边；存量 8 条边已于 2026-12-19 在部署机清空（`IdentitySource` 枚举与落盘校验不变，仅为兼容历史数据）。
 _Avoid_: 绑定, 关联, 自动匹配, 合并
 
 **自然人 (Person)**: 跨来源被认定为同一个人的身份根，由不可变的人工分配标识 `personId` 指称（取可读 slug，重名时末尾加数字）；档案存于 `data/persons.json`，含展示名 `displayName` 与归属组织 `orgId`（可空）。一经创建仅可改名与调整归属，删除为不可逆物理删除（仅限误建）。

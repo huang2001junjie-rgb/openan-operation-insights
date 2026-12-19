@@ -74,11 +74,11 @@ Routes 结构示意（实现时以此为准）：
 
 | # | 区块 | 组件 | 数据来源 | 字段 |
 | --- | --- | --- | --- | --- |
-| 1 | Hero 区 | `HomePage` 内联 | `GET /api/home/summary` → `githubUpdatedAt` / `confluenceUpdatedAt` | 官网 `openan.dev` Navbar 同款标识（`/openan-logo.png` 白色圆角 mark）+ Geist 字标「Open**AN**」（AN 用官网信号色 `#1aa8e2`）+ 下方「版本 26.12」小字（v1.49）、两个来源各自的「数据刷新」时间（v1.48） |
+| 1 | Hero 区 | `HomePage` 内联 | `GET /api/home/summary` → `githubUpdatedAt` / `confluenceUpdatedAt` | 官网 `openan.dev` Navbar 同款标识（`/openan-logo.png` 白色圆角 mark）+ Geist 字标「Open**AN**」（AN 用官网信号色 `#1aa8e2`）+ 下方「版本 26.12」小字（v1.51）、两个来源各自的「数据刷新」时间（v1.49） |
 | 2 | 关键指标条 | `KeyMetricsStrip`（v1.30 新增） | `GET /api/home/summary` | `partnerCount` / `summitCount` / `useCaseCount`（各取 `value` + `unit`） |
 | 3 | 下一次峰会横条 | `NextSummitBanner`（v1.30 改为无框横条） | `GET /api/home/summary` → `nextSummit` | `name, startDate, endDate, location, websiteUrl` |
-| 4 | 贡献的组织区块 | `OrganizationWall` | `GET /api/organizations?scope=contributing` | `orgId, name, logoUrl, homepageUrl, tags[], displayOrder, linesChanged, commits, githubContributorCount, confluenceEdits, confluenceContributorCount, topContributors{ github[], confluence[] }`（ADR-0016，v1.48 按平台拆两区块；GitHub 区块顺序为代码量 / 提交数 / 贡献总人数） |
-| 5 | 指标口径（默认折叠） | `HomePage` 内联 `<details>`（v1.30 改为折叠） | — | 9 条术语定义（v1.48 新增「数据刷新时间」，原「代码贡献量 / Confluence 贡献量」两条改写为「GitHub 区块 / Confluence 区块」） |
+| 4 | 贡献的组织区块 | `OrganizationWall` | `GET /api/organizations?scope=contributing` | `orgId, name, logoUrl, homepageUrl, tags[], displayOrder, linesChanged, commits, githubContributorCount, confluenceEdits, confluenceContributorCount, topContributors{ github[], confluence[] }`（ADR-0016，v1.49 按平台拆两区块；GitHub 区块顺序为代码量 / 提交数 / 贡献总人数） |
+| 5 | 指标口径（默认折叠） | `HomePage` 内联 `<details>`（v1.30 改为折叠） | — | 9 条术语定义（v1.49 新增「数据刷新时间」，原「代码贡献量 / Confluence 贡献量」两条改写为「GitHub 区块 / Confluence 区块」） |
 | 6 | 页脚 | `AppFooter` | `GET /api/home/summary` → `updatedAt` | `updatedAt` |
 
 #### 关键指标字段明细（v1.30：由 4 张等宽指标卡收敛为 3 项）
@@ -96,11 +96,11 @@ Routes 结构示意（实现时以此为准）：
 ### 3.2 视觉与交互（v1.30 改版后）
 
 - **全页零动效**：无滚动计数（count-up）、无进场动画（fade-up reveal）、无 hover 位移；仅保留颜色 / 边框类的即时 hover 反馈。`prefers-reduced-motion` 兜底继续生效。
-- **Hero**（v1.48 品牌化 / v1.49 补版本号）：**标识取自官网 `openan.dev` Navbar**——`components/layout/BrandMark.tsx` 改为加载 `public/openan-logo.png` 的白色圆角 mark（按尺寸等比缩放、内边距约为边长 10%），顶栏与首页共用；首页字标「Open**AN**」使用官网字体 **Geist（500）**，其中「AN」用官网信号色 `#1aa8e2`（Tailwind `openan`）。字标下方以 `text-xs` 小字展示 **「版本 26.12」**（`lib/version.ts` 的 `APP_VERSION`，与 `package.json` 不联动）；原「巨型渐变版本号」形态不再使用（ADR-0015 记为部分恢复）。右侧 meta 区自上而下：数据契约徽章、**GitHub / Confluence 两个来源各自的数据刷新时间**（「待采集」为首次采集前的空态）、同步中状态；`home.json` 的 `updatedAt` 由人工维护、不代表采集新鲜度，仍不展示（`SHOW_DATA_UPDATED_AT` 保持 false）。
+- **Hero**（v1.49 品牌化 / v1.51 补版本号）：**标识取自官网 `openan.dev` Navbar**——`components/layout/BrandMark.tsx` 改为加载 `public/openan-logo.png` 的白色圆角 mark（按尺寸等比缩放、内边距约为边长 10%），顶栏与首页共用；首页字标「Open**AN**」使用官网字体 **Geist（500）**，其中「AN」用官网信号色 `#1aa8e2`（Tailwind `openan`）。字标下方以 `text-xs` 小字展示 **「版本 26.12」**（`lib/version.ts` 的 `APP_VERSION`，与 `package.json` 不联动）；原「巨型渐变版本号」形态不再使用（ADR-0015 记为部分恢复）。右侧 meta 区自上而下：数据契约徽章、**GitHub / Confluence 两个来源各自的数据刷新时间**（「待采集」为首次采集前的空态）、同步中状态；`home.json` 的 `updatedAt` 由人工维护、不代表采集新鲜度，仍不展示（`SHOW_DATA_UPDATED_AT` 保持 false）。
 - **全站灰字可读性**：`tailwind.config.js` 统一定义 `slate` 文字色阶，次级文字 `slate-400/500` 保持「数字小 = 更深 = 更主要」的梯度；个人画像卡的「GitHub 协作指标 / Confluence 成果指标」小节标题与组织墙 top3 列头等另做针对性字号上调。⚠️ v1.32 浅色主题后 slate 色值已整体替换为深字色系（见 §11）。
 - **关键指标条（`KeyMetricsStrip`）**：三项底部对齐**同一基线**的非对称「天际线」——字号刻意错开（伙伴单位 8rem 渐变 > 社区峰会 6xl > 应用案例 4xl），落差形成视觉节奏；**无卡片、无背景框**，项间只用 1px hairline 分隔（桌面竖向贯通 / 移动端横向）；口径 hint 并入标签行且单行截断，保证三块头部严格同高、数字真正共基线；加载骨架按三档宽度渲染防跳动。
 - 贡献组织采用**卡片墙**，Logo 以卡片顶部的**通栏横版横幅（3:1，`object-contain`）**呈现（v1.24 保持不变），名称 / 类型徽章在横幅下方独立成行；明细表中 Logo 为 3:1 横版（`h-9`）；缺失时降级为首字母色块。**卡片文字整体放大一档**（标题 `1.05rem`、描述 `text-sm`、指标标签 `text-xs`，ADR-0016）。v1.30 起卡片去掉 hover 上浮与逐项进场动画（`--d` 内联样式删除），仅保留边框 / 底色即时反馈。
-- 卡片墙展示**全部组织**（不过滤零贡献组织），按运营人工指定的**展示顺序 `displayOrder`** 升序排列，同值/缺失按名称升序兜底（ADR-0016，取代 ADR-0001 的贡献分降序）。**v1.48 起每张卡片按平台拆成两个区块**：
+- 卡片墙展示**全部组织**（不过滤零贡献组织），按运营人工指定的**展示顺序 `displayOrder`** 升序排列，同值/缺失按名称升序兜底（ADR-0016，取代 ADR-0001 的贡献分降序）。**v1.49 起每张卡片按平台拆成两个区块**：
   - **GitHub 区块**：代码量（`linesChanged`，新增 + 删除行数）/ 提交数（`commits`）/ 贡献总人数（`githubContributorCount`，有任一 GitHub 贡献记录的非机器账号去重数）+「代码 top3」；
   - **Confluence 区块**：编辑次数（`confluenceEdits`）/ 贡献人数（`confluenceContributorCount`，有任一 Confluence 贡献记录的去重账号数）+「文档 top3」。
   两个 top3 各 3 行（20px 圆形头像 + 姓名 + 数字，不可点击；Confluence 账号无头像字段，首字母色块降级；维度无人时显示「—」占位）。**两项贡献量均为 0** 的组织显示「暂无贡献」灰色徽章（承接 ADR-0001 呈现意图，判据已改）。
@@ -108,7 +108,7 @@ Routes 结构示意（实现时以此为准）：
 - 卡片墙的 GitHub 侧数字（commits 与 top3）自 ADR-0017 起由**账号级 + 认领边读时派生**（生效归属），不再取 `github-organizations.json` 落盘值；`scope=contributing` 与 `scope=all` 现在同源同值。Confluence 侧同构口径见 ADR-0010（生效归属）/ ADR-0011（编辑量）。
 - ⚠️ **首页恒为累计（全量口径）**（ADR-0018 决策 7）：首页**没有**时间区间筛选器，关键指标条的三项指标与组织墙各平台区块的数量 / 人数、各维度 top3 **一律不受活跃度页区间影响**。组织卡因此不再逐行写「（累计）」，改为**每个平台区块右上角统一标注「累计」**，指标解释文案写明「恒为累计值（全量口径）」，并保留术语条目「**时间口径**」说明这条分叉：**首页恒全量，活跃度页 GitHub 侧可按区间**（见 §4.2）。⚠️ 不要因为「首页数字和活跃度页选了区间后的数字对不上」而去给首页加区间——两者口径**刻意不同**，且首页对的是**累计**这一侧。
 - 下一次峰会横幅（v1.30 起）为**无框横条**：上下各一条 hairline，徽章 + 峰会名 + 日期地点单行排开，倒计时数字加大（3xl）作为横条视觉锚点，CTA「查看社区参展 / 峰会主页」在右端；无排期时显示一行灰字说明。
-- **指标口径**（v1.30 起）由整卡改为**默认折叠的 `<details>`**：summary 行显示「指标口径」+ 说明，展开后为 9 条术语网格（v1.48 新增「数据刷新时间」）。⚠️ Chromium 134+ 重构了 details 渲染，部分版本下非 summary 子节点闭合时仍保留布局占位，`index.css` 以 `details:not([open]) > .details-body { display: none }` 显式兜底，**不依赖 UA 默认隐藏行为**。
+- **指标口径**（v1.30 起）由整卡改为**默认折叠的 `<details>`**：summary 行显示「指标口径」+ 说明，展开后为 9 条术语网格（v1.49 新增「数据刷新时间」）。⚠️ Chromium 134+ 重构了 details 渲染，部分版本下非 summary 子节点闭合时仍保留布局占位，`index.css` 以 `details:not([open]) > .details-body { display: none }` 显式兜底，**不依赖 UA 默认隐藏行为**。
 
 ### 3.3 状态处理
 
@@ -603,14 +603,14 @@ v1.32 起为单一浅色主题：实白卡面 + `ink-600` 浅灰边框 + 柔和�
 
 | 区块 | 组件 | 本轮变更 |
 | --- | --- | --- |
-| 候选池 | `CandidatePool` | `confluence` 分组由「恒空」改为接入**账号级** `confluence-accounts.json`；组标题带「待认领 N · 已认领 M」计数；**v1.48 起每个平台分组内部拆成「待认领 / 已认领」两个独立可折叠小节**（默认展开待认领、收起已认领，见 §14.2） |
+| 候选池 | `CandidatePool` | `confluence` 分组由「恒空」改为接入**账号级** `confluence-accounts.json`；组标题带「待认领 N · 已认领 M」计数；**v1.49 起每个平台分组内部拆成「待认领 / 已认领」两个独立可折叠小节**（默认展开待认领、收起已认领，见 §14.2） |
 | 候选行 | `ClaimRow` | `confluence` 候选展示 `metrics`（需求 / 议题分享）；ADR-0014 起每条候选展示**组织归属**（见 §14.5） |
 | 冲突弹窗 | `OrgConflictDialog` | ADR-0014 新增：认领目标与候选账号的归属不一致时，认领前弹模态确认（见 §14.6） |
 
 ### 14.2 分组、排序与深链
 
 - **分组顺序固定**：GitHub → Confluence（`GROUPS` 常量顺序）。⚠️ **例会已移出认领范围（2026-12-18）**：`CandidatePool` 不再渲染 `meeting` 分组（接口 `meeting` 字段保留但恒为空数组，见 04 §5.3.11）。
-- **组内两个独立小节（v1.48）**：每个平台分组内部固定为「**待认领** → **已认领**」两节，各自可折叠：
+- **组内两个独立小节（v1.49）**：每个平台分组内部固定为「**待认领** → **已认领**」两节，各自可折叠：
   - **待认领默认展开**，保留 amber 大框强调（黄色 = 待认领的专属语义，见 CONTEXT「待认领」）；
   - **已认领默认收起**，点击小节标题展开；标题始终带计数，收起时也能知道条数；
   - 搜索关键词非空时两节**强制展开**，避免命中结果藏在收起的「已认领」里被误判为「无匹配」；

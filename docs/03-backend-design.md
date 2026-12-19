@@ -361,7 +361,7 @@ export interface MeetingAttendancePort {
 
 > 该端口是**纯透传**：Service 不做任何排序、聚合与补全（ADR-0005）。个人出席率、每场出席人数（成员列 `true` 计数）与出勤人数的平均 / 最大均由**前端**派生（02 §6.3），后端不计算；`participantCount` 是台账原子数据，逐行透传（ADR-0022）。
 
-### 4.5.1 数据新鲜度端口（v1.48）
+### 4.5.1 数据新鲜度端口（v1.49）
 
 ```ts
 // providers/ports/data-freshness.port.ts
