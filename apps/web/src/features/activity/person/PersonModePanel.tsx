@@ -87,13 +87,14 @@ export function PersonModePanel({ organizations = [] }: { organizations?: Organi
     selection?.kind === 'person' || accountSource === 'confluence',
   );
 
-  const applySelection = (next: PersonSelection) => {
+  const applySelection = (next: PersonSelection | null) => {
     setSearchParams((prev) => {
       const params = new URLSearchParams(prev);
       params.set('mode', 'person');
       params.delete('person');
       params.delete('account');
       params.delete('acctSrc');
+      if (!next) return params;
       if (next.kind === 'person') {
         params.set('person', next.personId);
       } else {

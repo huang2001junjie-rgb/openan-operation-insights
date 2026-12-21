@@ -72,7 +72,11 @@ export function ActivityFilters({
   staleRepoIds = [],
   isFetching,
 }: ActivityFiltersProps) {
-  const options = organizations.map((org) => ({ value: org.orgId, label: org.name }));
+  const options = organizations.map((org) => ({
+    value: org.orgId,
+    label: org.name,
+    iconUrl: org.logoUrl,
+  }));
   const activePreset = RANGE_PRESETS.find((preset) => {
     const range = presetRange(preset.key);
     return range.from === value.from && range.to === value.to;
@@ -94,6 +98,7 @@ export function ActivityFilters({
             value={value.orgIds}
             onChange={(orgIds) => onChange({ ...value, orgIds })}
             placeholder="全部组织"
+            searchPlaceholder="搜索组织"
           />
         </Field>
 

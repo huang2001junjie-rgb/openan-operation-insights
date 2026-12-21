@@ -1,11 +1,18 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { cn } from '@/lib/cn';
 import { IconChevronDown, IconSearch } from '@/components/icons';
+import { initialsOf } from '@/lib/format';
+import { usePopoverLayer } from './usePopoverLayer';
 
 export interface MultiSelectOption {
   value: string;
   label: string;
   hint?: string;
+  /**
+   * 名称右侧的图标（组织 logo）：高度与文字行高一致（`h-4`），按原始宽高比缩放，
+   * 故横版字标不会被压扁。加载失败 / 缺省时有首字母降级，保证各行文字仍然对齐。
+   */
+  iconUrl?: string;
 }
 
 export interface MultiSelectProps {
@@ -35,6 +42,7 @@ export function MultiSelect({
   const [open, setOpen] = useState(false);
   const [keyword, setKeyword] = useState('');
   const containerRef = useRef<HTMLDivElement | null>(null);
+  usePopoverLayer(open, containerRef);
 
   useEffect(() => {
     if (!open) return;
@@ -56,20 +64,6 @@ export function MultiSelect({
     };
   }, [open]);
 
-  // 宿主玻璃卡片因 backdrop-blur 形成独立层叠上下文，浮层的 z-30 无法越过
-  // DOM 顺序靠后的兄弟卡片；展开期间临时抬升宿主层级（30 < TopNav 的 40），
-  // 关闭后还原，保证下拉浮层覆盖页面其余内容。
-  useEffect(() => {
-    if (!open) return;
-    const host = containerRef.current?.closest<HTMLElement>('.glass-card');
-    if (!host) return;
-    const previous = host.style.zIndex;
-    host.style.zIndex = '30';
-    return () => {
-      host.style.zIndex = previous;
-    };
-  }, [open]);
-
   const filtered = useMemo(() => {
     const kw = keyword.trim().toLowerCase();
     if (!kw) return options;
@@ -88,8 +82,9 @@ export function MultiSelect({
     );
   };
 
+  const selectedOption = value.length === 1 ? options.find((o) => o.value === value[0]) : undefined;
   const buttonLabel =
-    value.length === 0 ? placeholder : value.length === 1 ? (options.find((o) => o.value === value[0])?.label ?? '1 项') : `已选 ${value.length} 项`;
+    value.length === 0 ? placeholder : value.length === 1 ? (selectedOption?.label ?? '1 项') : `已选 ${value.length} 项`;
 
   return (
     <div ref={containerRef} className={cn('relative', className)}>
@@ -105,7 +100,10 @@ export function MultiSelect({
             : 'border-ink-950/10 bg-ink-950/[0.04] text-slate-300 hover:border-ink-950/20 hover:bg-ink-950/[0.06]',
         )}
       >
-        <span className="truncate">{buttonLabel}</span>
+        <span className="flex min-w-0 items-center gap-2">
+          <span className="truncate">{buttonLabel}</span>
+          {selectedOption?.iconUrl ? <OptionLogo option={selectedOption} /> : null}
+        </span>
         <span className="flex shrink-0 items-center gap-1.5">
           {value.length > 0 ? (
             <span
@@ -195,6 +193,7 @@ export function MultiSelect({
                         ) : null}
                       </span>
                       <span className="min-w-0 flex-1 truncate text-slate-200">{option.label}</span>
+                      {option.iconUrl ? <OptionLogo option={option} /> : null}
                       {option.hint ? (
                         <span className="shrink-0 text-[0.68rem] text-slate-500">{option.hint}</span>
                       ) : null}
@@ -219,5 +218,43 @@ export function MultiSelect({
         </div>
       ) : null}
     </div>
+  );
+}
+
+/**
+ * 选项行内的组织 logo：高度钉死为文字行高（`h-4`），宽度按原始比例自适应并设上限，
+ * 避免横版字标被压扁或挤占名称。图片缺失 / 加载失败时降级首字母小色块。
+ */
+function OptionLogo({ option }: { option: MultiSelectOption }) {
+  const [broken, setBroken] = useState(false);
+  const url = option.iconUrl?.trim();
+
+  useEffect(() => {
+    setBroken(false);
+  }, [url]);
+
+  if (!url) return null;
+
+  if (broken) {
+    return (
+      <span
+        aria-hidden
+        className="flex h-4 w-4 shrink-0 items-center justify-center rounded-[4px] bg-gradient-to-br from-brand-400/25 to-accent-400/20 text-[0.5rem] font-semibold leading-none text-brand-800"
+      >
+        {initialsOf(option.label, option.value)}
+      </span>
+    );
+  }
+
+  return (
+    <img
+      src={url}
+      alt=""
+      aria-hidden
+      loading="lazy"
+      decoding="async"
+      className="h-4 w-auto max-w-[3rem] shrink-0 object-contain"
+      onError={() => setBroken(true)}
+    />
   );
 }

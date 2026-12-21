@@ -128,7 +128,7 @@ Routes 结构示意（实现时以此为准）：
 | --- | --- | --- | --- |
 | 0 | 视角模式切换 | `Segmented` | **最顶行**的分段控件（`Segmented`），切换**组织视角 / 个人视角**（ADR-0020）；状态写入 URL query `?mode=person`（默认组织视角，参数缺省），replace 语义。个人模式下隐藏活跃来源切换器与筛选栏，只渲染个人面板；返回组织视角时清理 `person` / `account` / `acctSrc` 参数 |
 | 1 | 活跃来源切换器 | `ActivitySourceSwitcher` | **组织视角下紧贴视角切换行**的分段控件，切换 GitHub / Confluence 两套口径；状态写入 URL query `?source=github\|confluence`（默认 `github`），可分享、刷新不丢 |
-| 2 | 筛选概览栏 | `ActivityFilters` | **起止日期框 + 三个预设按钮（全部时间 / 本年 / 近 90 天）**、组织多选、仓库多选、重置、导出按钮。⚠️ 区间**默认全空 ≡ 全量口径**（ADR-0018，见 §4.2「时间区间筛选」）；Confluence 视图下整块区间筛选器**禁用**并换成说明文案 |
+| 2 | 筛选概览栏 | `ActivityFilters` | **起止日期框 + 三个预设按钮（全部时间 / 本年 / 近 90 天）**、组织多选、仓库多选、重置、导出按钮。组织多选的每个选项在**名称右侧**展示组织 logo（名称在前、logo 在后；高 `h-4`、与文字行高一致，按原始比例缩放，加载失败降级首字母色块），选中单个组织时按钮内同样带 logo；选项列表可输入关键字过滤。⚠️ 区间**默认全空 ≡ 全量口径**（ADR-0018，见 §4.2「时间区间筛选」）；Confluence 视图下整块区间筛选器**禁用**并换成说明文案 |
 | 3 | 个人贡献排行 | `ContributorRankCard` | 头像列表 + 指标切换（合并 PR / 提交数 / Issue / 代码行数），默认按提交数取 Top 8（ADR-0004） |
 | 4 | 组织贡献分布 | `ContributionCompositionCard` | 环形图，按提交数统计各组织占比，**列出全部参与组织**，中心显示提交总量（ADR-0013，修订 ADR-0003） |
 | 5 | 贡献明细表格 | `ContributionDetailTable` | 组织 × 指标矩阵，**全量组织**各占一行，表头排序 |
@@ -213,7 +213,7 @@ Routes 结构示意（实现时以此为准）：
 
 **结构**（自上而下，`PersonModePanel`）：
 
-1. **个人面板工具卡**：实体选择器（`PersonEntityPicker`，原生 `<select>` optgroup 分组：自然人 / GitHub 账号 / Confluence 账号；账号条目标注未认领 / 多认领 / bot）+ 起止日期 + 三个预设（全部时间 / 本年 / 近 90 天）。选择状态编码进 URL（`?mode=person&person={id}` 或 `&account={key}&acctSrc=github|confluence`），可深链分享。
+1. **个人面板工具卡**：实体选择器（`PersonEntityPicker` → `SearchSelect`，**可搜索的单选下拉**：打开即聚焦输入框，输入姓名 / 账号 / 组织即时过滤，↑ / ↓ + Enter 可选，Esc 关闭，浮层底部提供「清除选择」（清空 URL 中的 `person` / `account` / `acctSrc`）；分组为自然人 / GitHub 账号 / Confluence 账号；账号条目标注未认领 / 多认领 / bot，自然人标注组织与「双来源」）+ 起止日期 + 三个预设（全部时间 / 本年 / 近 90 天）。⚠️ 候选池可达数百条，**不要退回原生 `<select>`**——只能滚动找，无法按名字定位。选择状态编码进 URL（`?mode=person&person={id}` 或 `&account={key}&acctSrc=github|confluence`），可深链分享。
 2. **自然人画像卡**（`PersonProfileCard`，仅选自然人）：头像 + 生效组织徽标（`orgName` 为空显示「未归属」，附 `orgSource` 归属口径说明）→ GitHub 指标瓦片（合并 PR / 提交 / Issue / 代码行 / **参与仓库并集**）+ 仓库分解表 → Confluence 指标瓦片（需求 / 议题分享 / 编辑，**「全历史」角标**）→ **名下账号分解**（GitHub 表带 bot 徽标与生效组织列；Confluence 表同理）。
 3. **GitHub 事件明细卡**（`PersonGithubEventsCard`）：时间 / 类型 / 事件（后端派生 `url` 深链，`_blank` + `noopener`）/ 提交 / 代码行；截断时底部显式提示「仅展示前 N 条（共 M 条）：收窄时间区间可看到更多」。
 4. **Confluence 需求事实卡**（`PersonConfluenceRequirementsCard`）：需求 / Release（解析不到显式「—」，带 `title` 说明）/ 所在页（读时 `url` 深链）/ 行号 / 账号；**待采集空态**——`updatedAt=null`（文件缺失）时渲染「Confluence 需求事实待采集：运行 collect:wiki 后可用」，不报错。
@@ -403,6 +403,7 @@ flowchart TB
 | `SectionHeader` | 区块标题 | `title`、`description?`、`action?` |
 | `ExternalLink` | 统一样式的外链 | `href`、`children` |
 | `Segmented` | 分段切换（活跃来源切换器、身份模式切换复用） | `value`、`options`、`onChange` |
+| `MultiSelect` / `SearchSelect` | 筛选下拉：多选 / 单选可搜索（分组）；选项可带组织 logo（名称右侧，与文字同高） | `options`/`groups`、`value`、`onChange`、`searchPlaceholder?`、`onClear?` |
 
 ### 7.3 复用原则
 

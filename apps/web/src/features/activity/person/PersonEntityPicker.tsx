@@ -1,4 +1,4 @@
-import { Select } from '@/components/ui/Field';
+import { SearchSelect, type SearchSelectGroup } from '@/components/ui/SearchSelect';
 import type { PersonCandidatesData } from '@/types/contract';
 
 /** 面板选中的实体：自然人优先；或某一来源下的具体账号（深链可编码进 URL） */
@@ -26,6 +26,9 @@ export function selectionOf(params: URLSearchParams): PersonSelection | null {
 /**
  * 个人模式实体选择器。候选池由 `/person-candidates` 读时派生：
  * 只列「有任一来源贡献」的自然人与账号；账号条目标注未认领/多认领/bot。
+ *
+ * 候选可达数百条，原生 `<select>` 只能滚动找，故用 `SearchSelect`：打开即聚焦搜索框，
+ * 键盘或打字都能定位（匹配名称、组织与状态标注）。
  */
 export function PersonEntityPicker({
   candidates,
@@ -35,17 +38,54 @@ export function PersonEntityPicker({
 }: {
   candidates: PersonCandidatesData | undefined;
   selection: PersonSelection | null;
-  onChange: (selection: PersonSelection) => void;
+  onChange: (selection: PersonSelection | null) => void;
   isLoading: boolean;
 }) {
+  const groups: SearchSelectGroup[] = [
+    {
+      label: '自然人',
+      options: (candidates?.persons ?? []).map((person) => ({
+        value: `person:${person.personId}`,
+        label: `${person.displayName}${person.orgName ? `（${person.orgName}）` : ''}`,
+        hint: person.github && person.confluence ? '双来源' : person.confluence ? 'Confluence' : undefined,
+      })),
+    },
+    {
+      label: 'GitHub 账号（未认领/多认领）',
+      options: (candidates?.githubAccounts ?? []).map((account) => ({
+        value: `github:${account.accountKey}`,
+        label: account.displayName ?? account.accountKey,
+        hint: [
+          account.isBot ? 'bot' : '',
+          account.persons.length === 0 ? '未认领' : account.persons.length > 1 ? '多认领' : '',
+        ]
+          .filter(Boolean)
+          .join(' · ') || undefined,
+      })),
+    },
+    {
+      label: 'Confluence 账号（未认领/多认领）',
+      options: (candidates?.confluenceAccounts ?? []).map((account) => ({
+        value: `confluence:${account.accountKey}`,
+        label: account.displayName ?? account.accountKey,
+        hint:
+          account.persons.length === 0 ? '未认领' : account.persons.length > 1 ? '多认领' : undefined,
+      })),
+    },
+  ];
+
   return (
-    <Select
-      aria-label="选择自然人或账号"
+    <SearchSelect
+      ariaLabel="选择自然人或账号"
       className="min-w-0 flex-1"
+      groups={groups}
       value={selection ? encodeSelection(selection) : ''}
+      placeholder={isLoading ? '加载候选中…' : '选择自然人或账号…'}
+      searchPlaceholder="输入姓名 / 账号 / 组织搜索"
+      emptyText={isLoading ? '加载候选中…' : '无匹配项'}
       disabled={isLoading}
-      onChange={(event) => {
-        const raw = event.target.value;
+      onClear={() => onChange(null)}
+      onChange={(raw) => {
         if (!raw) return;
         const sep = raw.indexOf(':');
         const head = raw.slice(0, sep);
@@ -55,34 +95,6 @@ export function PersonEntityPicker({
           onChange({ kind: 'account', source: head, accountKey: key });
         }
       }}
-    >
-      <option value="">{isLoading ? '加载候选中…' : '选择自然人或账号…'}</option>
-      <optgroup label="自然人">
-        {(candidates?.persons ?? []).map((person) => (
-          <option key={person.personId} value={`person:${person.personId}`}>
-            {person.displayName}
-            {person.orgName ? `（${person.orgName}）` : ''}
-            {person.github && person.confluence ? ' · 双来源' : person.confluence ? ' · Confluence' : ''}
-          </option>
-        ))}
-      </optgroup>
-      <optgroup label="GitHub 账号（未认领/多认领）">
-        {(candidates?.githubAccounts ?? []).map((account) => (
-          <option key={account.accountKey} value={`github:${account.accountKey}`}>
-            {account.displayName ?? account.accountKey}
-            {account.isBot ? ' · bot' : ''}
-            {account.persons.length === 0 ? ' · 未认领' : account.persons.length > 1 ? ' · 多认领' : ''}
-          </option>
-        ))}
-      </optgroup>
-      <optgroup label="Confluence 账号（未认领/多认领）">
-        {(candidates?.confluenceAccounts ?? []).map((account) => (
-          <option key={account.accountKey} value={`confluence:${account.accountKey}`}>
-            {account.displayName ?? account.accountKey}
-            {account.persons.length === 0 ? ' · 未认领' : account.persons.length > 1 ? ' · 多认领' : ''}
-          </option>
-        ))}
-      </optgroup>
-    </Select>
+    />
   );
 }
