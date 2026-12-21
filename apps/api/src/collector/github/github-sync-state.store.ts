@@ -39,7 +39,7 @@ export interface GithubSyncState {
    *
    * ⚠️ 自 `github-accounts.json` v2 起（ADR-0017 决策 15）账号级仓库清单已随**业务文件**落盘
    * （`github.repoIds`），增量基线改从业务文件读取，本字段不再是唯一真相；保留写入仅供审计，
-   * 并作为存量数据回填 `repoIds` 的来源（`scripts/backfill-github-repo-ids.mjs`）。
+   * 并作为存量数据回填 `repoIds` 的来源（一次性回填脚本已于 2026-12-21 执行完毕并从仓库移除）。
    */
   personRepos?: Record<string, string[]>;
   lastError?: string;

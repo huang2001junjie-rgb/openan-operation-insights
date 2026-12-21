@@ -136,8 +136,8 @@ const repositoryProviders = [
     // github-accounts.json 自此降级为账号档案（姓名/头像/githubId/采集口径 orgId），
     // github-organizations.json 维持基线快照（漂移告警/审计）
     // v2：timestamp 由 `string | null` 收紧为**必填**（ADR-0018 决策 4）——它是区间口径唯一的
-    // 切片依据，缺时间的事件在采集期即被拒绝不落盘；存量数据零 null，由
-    // scripts/bump-github-events-schema.mjs 一次性提升信封版本（无需重跑采集）
+    // 切片依据，缺时间的事件在采集期即被拒绝不落盘；存量数据零 null，曾由一次性脚本
+    // 抬升信封版本（无需重跑采集），该脚本已于 2026-12-21 执行完毕并从仓库移除
     useFactory: makeRepository<GithubContributionEvent[]>(
       'github-events.json',
       isGithubContributionEventArray,

@@ -20,10 +20,7 @@
     "collect:wiki:dev:probe": "ts-node -r tsconfig-paths/register src/collector/confluence/confluence-main.ts --report-only",
     "collect:wiki:check": "node scripts/confluence-check.mjs",
     "collect:meetings": "ts-node -r tsconfig-paths/register scripts/import-meetings.ts",
-    "backfill:github-repo-ids": "node scripts/backfill-github-repo-ids.mjs",
-    "migrate:github-events-v2": "node scripts/bump-github-events-schema.mjs",
     "migrate:github-accounts-v3": "node scripts/bump-github-accounts-schema.mjs",
-    "prune:meeting-claims": "node scripts/prune-meeting-claims.mjs",
     "identity:check": "node scripts/identity-check.mjs",
     "person:check": "node scripts/person-check.mjs",
     "smoke": "node scripts/smoke.mjs"

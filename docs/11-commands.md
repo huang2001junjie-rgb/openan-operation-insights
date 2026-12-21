@@ -56,7 +56,7 @@ cd apps/api && npm run collect:github     # 进入子包写法
 | `collect:github` / `:full`、`collect:wiki` / `:full` / `:probe` | ✅ 需要 |
 | `collect:github:dev` / `:dev:full`、`collect:wiki:dev` / `:dev:probe` | ❌ 不需要（ts-node） |
 | `collect:github:check`、`collect:wiki:check`、`identity:check`、`person:check` | ✅ 需要（脚本直接加载 `dist/`） |
-| `collect:meetings`、`backfill:github-repo-ids`、`migrate:github-events-v2`、`migrate:github-accounts-v3`、`prune:meeting-claims` | ❌ 不需要（ts-node / 纯 Node） |
+| `collect:meetings`、`migrate:github-accounts-v3` | ❌ 不需要（ts-node / 纯 Node） |
 | `smoke` | 需要**已构建并启动**的 API 服务 |
 
 ---
@@ -109,12 +109,11 @@ cd apps/api && npm run collect:github     # 进入子包写法
 
 | 命令 | 作用 | 默认行为 |
 | --- | --- | --- |
-| `npm run backfill:github-repo-ids` | `github-accounts.json` v1 → v2：从 `data/.sync-state.json.personRepos` 回填 `repoIds` | **dry-run**（只报告）；`--write` 落盘 |
-| `npm run migrate:github-events-v2` | `github-events.json` 信封 `schemaVersion` 1 → 2（`timestamp` 升必填） | **dry-run**；`--write` 落盘 |
 | `npm run migrate:github-accounts-v3` | `github-accounts.json` 信封 `schemaVersion` 2 → 3（ADR-0023 删除人工字段 `joinedAt` / `description`；任一账号仍含人工字段即退出码 1 拒绝） | **dry-run**；`--write` 落盘 |
-| `npm run prune:meeting-claims` | 删除 `identity-claims.json` 中全部 `source = 'meeting'` 的认领边（例会已移出认领范围，2026-12-18） | **dry-run**（只报告）；`--write` 落盘（先备份 → 原子替换 → 写后自检） |
 
-> `backfill:github-repo-ids` / `migrate:github-events-v2` / `prune:meeting-claims` 已在现网 `data/` 执行过（`prune:meeting-claims` 于 2026-12-19 在部署机删除 8 条边），保留只为**可复现**与将来重建环境；`migrate:github-accounts-v3` 为 ADR-0023 新增，**待部署机执行**（现网实测无人工字段，可直接抬信封）。执行前后状态见 [ADR-0017](./adr/0017-github-effective-attribution-read-time-derivation.md) / [ADR-0018](./adr/0018-time-range-read-time-slicing.md) / [ADR-0023](./adr/0023-github-accounts-pure-auto.md) / 本文 §5.3、§5.4。
+> 本节原有另外三条一次性脚本 —— `backfill:github-repo-ids`（v1 → v2 回填 `repoIds`）、`migrate:github-events-v2`（信封 1 → 2）、`prune:meeting-claims`（删除例会认领边）—— **均已在部署机执行完毕，脚本与 npm script 已从仓库移除**（2026-12-21，见 `README §9` v1.54；执行记录与口径见 [ADR-0017](./adr/0017-github-effective-attribution-read-time-derivation.md) 决策 15 / [ADR-0018](./adr/0018-time-range-read-time-slicing.md) 决策 4 / `README §9` v1.52）。若将来要重建环境且手上是更老的数据，须按对应 ADR 重新实现迁移，不要指望仓库里还有现成脚本。
+>
+> `migrate:github-accounts-v3` 为 ADR-0023 新增，**已于 2026-12-21 在部署机执行**（现网 59 条账号、两个字段实测 0 次出现，只抬信封，`updatedAt` 未变）。详见 [ADR-0023](./adr/0023-github-accounts-pure-auto.md) 与本文 §5。
 
 ### 2.5 部署相关
 
@@ -163,10 +162,7 @@ npm run collect:wiki:probe -w @openan/api   # --report-only
 npm run collect:wiki:dev:probe -w @openan/api
 npm run collect:wiki:check -w @openan/api
 npm run collect:meetings -w @openan/api
-npm run backfill:github-repo-ids -w @openan/api
-npm run migrate:github-events-v2 -w @openan/api
 npm run migrate:github-accounts-v3 -w @openan/api
-npm run prune:meeting-claims -w @openan/api   # 默认 dry-run；加 -- --write 落盘（仅部署机）
 npm run identity:check -w @openan/api
 npm run person:check -w @openan/api
 npm run smoke -w @openan/api                # 需先启动 API
@@ -290,44 +286,11 @@ npm run start -w @openan/api     # 启动日志中查看自检清单 / WARN / ER
 
 ## 5. 一次性迁移详解
 
-以上脚本遵循同一套安全设计：**默认 dry-run**、`--write` 才落盘、临时文件 + rename 原子切换、幂等；前两个保留信封 `updatedAt` 原样，`prune:meeting-claims` 则按 `JsonRepository` 的写盘语义把 `updatedAt` 刷成当前时刻（与在控制台逐条解除认领一致）。
+本节现在只剩 `migrate:github-accounts-v3` 一个脚本，它遵循与历史迁移脚本同一套安全设计：**默认 dry-run**、`--write` 才落盘、临时文件 + rename 原子切换、幂等、**保留信封 `updatedAt` 原样**（它记录的是采集时刻，不是迁移时刻）。
 
-### 5.1 `backfill:github-repo-ids`
+> 原有的 `backfill:github-repo-ids`（原 §5.1）、`migrate:github-events-v2`（原 §5.2）、`prune:meeting-claims`（原 §5.3）**已在部署机执行完毕，脚本与 npm script 已从仓库移除**（2026-12-21，见 `README §9` v1.54）。它们的行为与安全设计分别记录在 [ADR-0017](./adr/0017-github-effective-attribution-read-time-derivation.md) 决策 15、[ADR-0018](./adr/0018-time-range-read-time-slicing.md) 决策 4 与 `README §9` v1.52；将来若要在更老的数据上重建环境，须按这些记录重新实现，不要指望仓库里还有现成脚本。
 
-```bash
-npm run backfill:github-repo-ids -w @openan/api            # 只报告
-npm run backfill:github-repo-ids -w @openan/api -- --write # 落盘
-```
-
-- 数据来源：`data/.sync-state.json` 的 `personRepos`（与 `github.repos` 计数同源，**无需重跑采集器**）。
-- 任一账号解析不出仓库集合 → **退出码 1 拒绝写盘**（宁可不回填，也不能让 `repos` 凭空变小）；此时应改跑 `collect:github` 重建集合。
-- 已有 `repoIds` 的账号只做一致性核对，重跑不会掩盖既有漂移。
-
-### 5.2 `migrate:github-events-v2`
-
-```bash
-npm run migrate:github-events-v2 -w @openan/api            # 只报告
-npm run migrate:github-events-v2 -w @openan/api -- --write # 落盘
-```
-
-- **只抬信封 `schemaVersion`，记录逐条不动**，也不校验记录。
-- 若存量真有缺失 `timestamp` 的记录，抬版本后读侧会 `50001` fail-fast，届时重跑 `collect:github:full`（采集期会整条拒绝缺时间事件并 `WARN` + 游标 `untimedEvents` 计数）。
-
-### 5.3 `prune:meeting-claims`
-
-```bash
-npm run prune:meeting-claims -w @openan/api            # 只报告
-npm run prune:meeting-claims -w @openan/api -- --write # 落盘
-```
-
-- **只删 `source === 'meeting'` 的认领边**，其余边逐字原样保留（含未知字段）；`meetings.json` / `persons.json` / `organizations.json` **一律不动**。
-- 结构不符预期即**拒绝猜测**、退出码 1 且不写盘：`schemaVersion ≠ 1`、任一条边缺 `claimId` / `personId` / `source` / `accountKey` / `createdAt`、`data` 不是数组、JSON 非法、文件不存在。
-- 写盘前把原文件**逐字节备份**到 `--backup-dir`（默认 `<仓库根>/../backups/manual`，刻意**不在 `data/` 内**，避免被每日 tar 覆盖）；临时文件 + rename 原子替换；写后**回读自检**，不通过则退出码 1 并打印回滚命令。
-- 向 `data/.identity-audit.jsonl` 追加 `claim.delete` 审计行（写失败只告警，不影响主操作）；信封 `updatedAt` 刷成当前时刻。
-- 幂等：已无 meeting 边时报告 0 条并直接退出，不写盘、不产生备份。
-- ⚠️ **只能在部署机执行**（`10` §2 唯一写入者）。可选参数：`--data-dir=`（默认 `<仓库根>/data` 或 `DATA_DIR`）、`--backup-dir=`（默认 `<仓库根>/../backups/manual` 或 `BACKUP_DIR`）。
-
-### 5.4 `migrate:github-accounts-v3`
+### 5.1 `migrate:github-accounts-v3`
 
 ```bash
 npm run migrate:github-accounts-v3 -w @openan/api            # 只报告
@@ -400,10 +363,7 @@ npm run smoke -w @openan/api                  # 需已启动 API
 | `identity:check` | `apps/api/scripts/identity-check.mjs` | 05 §5.4、04 §5.3.10～15、ADR-0017 / 0018 |
 | `person:check` | `apps/api/scripts/person-check.mjs` | 05 §5.4、ADR-0020 / 0021 |
 | `smoke` | `apps/api/scripts/smoke.mjs` | 05 §7 验收、04 §5 |
-| `backfill:github-repo-ids` | `apps/api/scripts/backfill-github-repo-ids.mjs` | 04 §1.1、05 §4、07 P2、ADR-0017 决策 15 |
-| `migrate:github-events-v2` | `apps/api/scripts/bump-github-events-schema.mjs` | 04 §1.1、06、07 P9、ADR-0018 决策 4 |
 | `migrate:github-accounts-v3` | `apps/api/scripts/bump-github-accounts-schema.mjs` | 04 §1.1、07 P2、10 §2/§4、ADR-0023 |
-| `prune:meeting-claims` | `apps/api/scripts/prune-meeting-claims.mjs` | 04 §3.10 / §5.3.11 / §5.3.14 ④、07 §2.5 P6、10 §2 / §4 |
 
 > `apps/api/scripts/confluence-probe.mjs` 已于 2026-09-28 废弃（文件头注明），未挂 npm script，**不要使用**；日常口径核对请用 `collect:wiki:probe`。
 

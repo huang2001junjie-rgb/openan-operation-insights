@@ -7,7 +7,7 @@
  * 现网数据实测这两个字段均为 0 次出现，因此迁移通常只是改信封版本号，**无需重跑采集器**
  * （重跑要打外部 API，还会把 `updatedAt` 改成采集时刻，掩盖真实采集时间）。
  *
- * 安全设计（与 `bump-github-events-schema.mjs` 同构）：
+ * 安全设计（与历史上已移除的一次性迁移脚本同构）：
  * - 默认 dry-run，`--write` 才落盘；
  * - 临时文件 + rename 原子切换，命名与 `JsonRepository.writeToDisk` 一致；
  * - `updatedAt` 原样保留（它记录的是**采集时刻**，不是迁移时刻）；
