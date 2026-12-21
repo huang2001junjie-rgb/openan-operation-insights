@@ -7,12 +7,14 @@ import { MeetingsPage } from '@/pages/MeetingsPage';
 import { ReleasesPage } from '@/pages/ReleasesPage';
 import { SummitsPage } from '@/pages/SummitsPage';
 import { IdentityConsolePage } from '@/pages/IdentityConsolePage';
+import { GlobalPage } from '@/pages/GlobalPage';
 
 export default function App() {
   return (
     <Routes>
       <Route element={<AppShell />}>
         <Route index element={<HomePage />} />
+        <Route path="/global" element={<GlobalPage />} />
         <Route path="/activity" element={<ActivityPage />} />
         <Route path="/releases" element={<ReleasesPage />} />
         <Route path="/summits" element={<SummitsPage />} />
