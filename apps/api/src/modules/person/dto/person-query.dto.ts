@@ -4,7 +4,7 @@ import { ErrorCode } from '../../../common/constants/error-code';
 import { DomainException } from '../../../common/exceptions/domain.exception';
 
 /**
- * 个人模式（Person Mode）查询参数 —— GET /api/person-* 四个端点（04 §5.3.19-22）。
+ * 个人模式（Person Mode）查询参数 —— GET /api/person-* 五个端点（04 §5.3.19-23）。
  *
  * **区间口径（ADR-0018）**：`from` / `to` 是 ISO 8601 **时刻**，半开区间 `from <= timestamp < to`，
  * 两侧缺省 ≡ 全量口径（All-time）；只有 GitHub 事件明细与自然人的 GitHub 聚合按区间生效，
@@ -45,6 +45,25 @@ function assertEntitySelector(personId: string | undefined, account: string | un
       ErrorCode.VALIDATION_FAILED,
       'personId 与 account 必须二选一：自然人模式传 personId={personId}，账号模式传 account={accountKey}',
     );
+  }
+}
+
+/** 自然人榜单查询（04 §5.3.23，ADR-0025）：仅区间参数，作用于 GitHub 四项；Confluence 恒全历史 */
+export class PersonRankQueryDto {
+  /** 下界（含）；作用于 GitHub 聚合，Confluence 恒全历史 */
+  @IsOptional()
+  @IsISO8601({ strict: false })
+  from?: string;
+
+  /** 上界（不含）；同上 */
+  @IsOptional()
+  @IsISO8601({ strict: false })
+  to?: string;
+
+  assertRange(): void {
+    if (this.from && this.to && Date.parse(this.from) > Date.parse(this.to)) {
+      throw new DomainException(ErrorCode.INVALID_DATE_RANGE);
+    }
   }
 }
 

@@ -296,6 +296,16 @@ export interface PersonGithubEventsData {
   limit: number;
   /** 命中数超过 limit，已截断：前端提示「收窄区间」 */
   truncated: boolean;
+  /**
+   * 区间内命中事件的合计总量（**不受 limit 截断影响**，对全部 matched 聚合）：
+   * 账号下钻时作为事件表上方的「总体信息」（总提交 / 合并 PR / Issue / 代码行数）。
+   */
+  summary: {
+    pullRequests: number;
+    issues: number;
+    commits: number;
+    linesChanged: number;
+  };
 }
 
 /** GET /api/person-confluence-requirements 出参条目：需求级事实 + 读时派生链接 + 账号显示名 */
@@ -312,6 +322,11 @@ export interface PersonConfluenceRequirementsData {
   total: number;
   /** 需求事实文件时间戳；文件尚未采集（待采集空态）为 null */
   updatedAt: string | null;
+  /**
+   * 名下（或指定账号）的 wiki 三项合计（恒全历史）：账号下钻时作为需求表上方的「基本信息」
+   * （需求 / 议题分享 / 编辑量）；自然人模式 ≡ 名下账号求和（与 5.3.19 画像口径一致）。
+   */
+  summary: ConfluenceMetrics;
 }
 
 /** GET /api/person-candidates 出参·自然人候选：只列「有贡献」的自然人（名下任一账号在来源数据中出现） */
@@ -346,6 +361,31 @@ export interface PersonCandidatesData {
   persons: PersonCandidateItem[];
   githubAccounts: PersonAccountCandidateItem[];
   confluenceAccounts: PersonAccountCandidateItem[];
+  updatedAt: string;
+}
+
+/**
+ * GET /api/person-rank 出参条目（ADR-0025）：自然人维度的跨来源指标矩阵。
+ * 只列「有任一来源贡献」的自然人；未认领账号的贡献不归属任何自然人、不进榜；
+ * bot 账号事件不计入（与人物口径一致）。排序由前端按所选指标在客户端完成（与组织视角个人榜同形态）。
+ */
+export interface PersonRankItem {
+  personId: string;
+  displayName: string;
+  avatarUrl: string | null;
+  /** 生效归属（= Person.orgId ?? 'unattributed'） */
+  effectiveOrgId: string;
+  orgName: string | null;
+  /** GitHub 四项：名下已认领账号求和，跟随 from/to 半开区间（缺省 ≡ 全量口径） */
+  github: Omit<GithubMetrics, 'repos'>;
+  /** Confluence 三项：名下已认领账号求和，**恒全历史**（无时间维度，不受 from/to 影响） */
+  confluence: ConfluenceMetrics;
+}
+
+/** GET /api/person-rank 出参（ADR-0025）：全量候选矩阵，Top20 截断由前端按所选指标完成 */
+export interface PersonRankData {
+  rank: PersonRankItem[];
+  /** 各来源文件时间戳的最大值 */
   updatedAt: string;
 }
 

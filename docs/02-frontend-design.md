@@ -208,29 +208,31 @@ Routes 结构示意（实现时以此为准）：
 - 个人排行卡使用**独立**的 `isLoading` / `isError` / `onRetry`：个人接口失败只在卡内提示并可单独重试，不阻塞同页环形图与明细表（延续 3.3 的区块级错误约定）。
 - 个人排行头像为 `<img loading="lazy">`，`avatarUrl` 缺失或触发 `onError` 时切换为首字母色块；占比条宽度随指标切换做 700ms 缓动，并在系统「减少动态效果」偏好下取消过渡。
 
-### 4.4 个人模式（`?mode=person`，ADR-0020）
+### 4.4 个人模式（`?mode=person`，ADR-0020 / ADR-0025）
 
 组织视角之外，活跃度页提供**个人视角**：回答「这个人干得怎么样」——跨来源合并到自然人（GitHub + Confluence 双账号、Confluence-only 外包、未认领游离账号、bot）。
 
 **结构**（自上而下，`PersonModePanel`）：
 
 1. **个人面板工具卡**：实体选择器（`PersonEntityPicker` → `SearchSelect`，**可搜索的单选下拉**：打开即聚焦输入框，输入姓名 / 账号 / 组织即时过滤，↑ / ↓ + Enter 可选，Esc 关闭，浮层底部提供「清除选择」（清空 URL 中的 `person` / `account` / `acctSrc`）；分组为自然人 / GitHub 账号 / Confluence 账号；账号条目标注未认领 / 多认领 / bot，自然人标注组织与「双来源」）+ 起止日期 + 三个预设（全部时间 / 本年 / 近 90 天）。⚠️ 候选池可达数百条，**不要退回原生 `<select>`**——只能滚动找，无法按名字定位。选择状态编码进 URL（`?mode=person&person={id}` 或 `&account={key}&acctSrc=github|confluence`），可深链分享。
-2. **自然人画像卡**（`PersonProfileCard`，仅选自然人）：头像 + 生效组织徽标（`orgName` 为空显示「未归属」，附 `orgSource` 归属口径说明）→ GitHub 指标瓦片（合并 PR / 提交 / Issue / 代码行 / **参与仓库并集**）+ 仓库分解表 → Confluence 指标瓦片（需求 / 议题分享 / 编辑，**「全历史」角标**）→ **名下账号分解**（GitHub 表带 bot 徽标与生效组织列；Confluence 表同理）。
-3. **GitHub 事件明细卡**（`PersonGithubEventsCard`）：时间 / 类型 / 事件（后端派生 `url` 深链，`_blank` + `noopener`）/ 提交 / 代码行；截断时底部显式提示「仅展示前 N 条（共 M 条）：收窄时间区间可看到更多」。
-4. **Confluence 需求事实卡**（`PersonConfluenceRequirementsCard`）：需求 / Release（解析不到显式「—」，带 `title` 说明）/ 所在页（读时 `url` 深链）/ 行号 / 账号；**待采集空态**——`updatedAt=null`（文件缺失）时渲染「Confluence 需求事实待采集：运行 collect:wiki 后可用」，不报错。
+2. **自然人排行榜卡**（`PersonRankCard`，ADR-0025）：跨来源（GitHub + Wiki）自然人榜 **Top20**，Segmented 切换排序指标（合并PR / 提交数 / Issue / 代码行数 / 需求 / 议题分享 / 编辑量）。契约给全量自然人矩阵（`GET /api/person-rank`），前端按所选指标排序切片。**点击条目 = 选中该自然人**（写入 `?person=`，与选择器联动高亮并滚动到画像卡），榜单同时是发现入口；未选择时仍常驻展示。
+3. **自然人画像卡**（`PersonProfileCard`，仅选自然人）：头像 + 生效组织徽标（`orgName` 为空显示「未归属」，附 `orgSource` 归属口径说明）→ GitHub 指标瓦片（合并 PR / 提交 / Issue / 代码行 / **参与仓库并集**）+ 仓库分解表 → Confluence 指标瓦片（需求 / 议题分享 / 编辑，**「全历史」角标**）→ **名下账号分解**（GitHub 表带 bot 徽标与生效组织列；Confluence 表同理）。
+4. **GitHub 事件明细卡**（`PersonGithubEventsCard`）：时间 / 类型 / 事件（后端派生 `url` 深链，`_blank` + `noopener`）/ 提交 / 代码行；截断时底部显式提示「仅展示前 N 条（共 M 条）：收窄时间区间可看到更多」。
+5. **Confluence 需求事实卡**（`PersonConfluenceRequirementsCard`）：需求 / Release（解析不到显式「—」，带 `title` 说明）/ 所在页（读时 `url` 深链）/ 行号 / 账号；**待采集空态**——`updatedAt=null`（文件缺失）时渲染「Confluence 需求事实待采集：运行 collect:wiki 后可用」，不报错。
 
 **口径与请求纪律**：
 
 | 项 | 前端行为 |
 | --- | --- |
-| 只读渲染 | 四个 `/api/person-*` 端点全部**服务端读时派生**（`PersonInsightService`），前端**只渲染、不重算、不二次聚合**；人物级四项 ≡ 名下账号求和、仓库并集、仓库分解合计 ≡ 指标等恒等式由后端保证（`person-check` 66 项断言守护） |
-| 视图分流 | 选自然人 → 画像卡 + 两类明细卡全渲染；选 GitHub 账号 → 只渲染 GitHub 事件卡；选 Confluence 账号 → 只渲染需求事实卡 |
-| 请求开关 | 个人模式下组织视图的全部查询 `enabled=false`（`isOrgMode` 门控：contributions / summary / contributorContributions / confluenceAccounts / wiki / repoContributions）；明细查询按选中实体类型门控（未选中不请求） |
-| 区间作用域 | 面板内时间区间**只作用于 GitHub 事件明细**（半开 `[from, to)`，与组织模式同一翻译出口 `rangeStartInstant` / `rangeEndInstant`）：画像是全历史累计、Confluence 事实恒全历史（无时间维度），同页不设第二套口径。工具卡底部有口径说明文案 |
-| 缓存键 | `queryKeys.person*`：`personCandidates` 5 分钟 staleTime；画像 / 事件 / 事实各自带完整参数（`personId` / `account` / `from` / `to` / `limit`）入 key |
-| 失效联动 | 身份认领写操作统一失效 `['identity']` 与 `['person']` 两个 query 前缀（`useIdentity.invalidateIdentity`）——认领 / 解除 / 改归属后画像、候选池、明细即时联动，无需手动刷新 |
+| 只读渲染 | 五个 `/api/person-*` 端点全部**服务端读时派生**（`PersonInsightService`），前端**只渲染、不重算、不二次聚合**；人物级四项 ≡ 名下账号求和、仓库并集、仓库分解合计 ≡ 指标等恒等式由后端保证（`person-check` 81 项断言守护） |
+| 视图分流 | 选自然人 → 画像卡 + 两类明细卡全渲染；选 GitHub 账号 → 只渲染 GitHub 事件卡；选 Confluence 账号 → 只渲染需求事实卡；排行榜卡与选择无关，**常驻展示** |
+| 请求开关 | 个人模式下组织视图的全部查询 `enabled=false`（`isOrgMode` 门控：contributions / summary / contributorContributions / confluenceAccounts / wiki / repoContributions）；明细查询按选中实体类型门控（未选中不请求）；排行榜查询无条件请求（发现入口不依赖选择） |
+| 区间作用域 | 面板内时间区间作用于 GitHub 侧（半开 `[from, to)`，与组织模式同一翻译出口 `rangeStartInstant` / `rangeEndInstant`）：画像的 GitHub 指标、GitHub 事件明细、**排行榜的 GitHub 四项**都跟随区间；Confluence 侧恒全历史（无时间维度）——排行榜切到 Confluence 指标时卡脚显式注明「不受区间影响」（ADR-0018「口径写在脸上」）。工具卡底部有口径说明文案 |
+| 缓存键 | `queryKeys.person*`：`personCandidates` 与 `personRank` 5 分钟 staleTime（`personRank` 带 `from` / `to` 入 key）；画像 / 事件 / 事实各自带完整参数（`personId` / `account` / `from` / `to` / `limit`）入 key |
+| 失效联动 | 身份认领写操作统一失效 `['identity']` 与 `['person']` 两个 query 前缀（`useIdentity.invalidateIdentity`）——认领 / 解除 / 改归属后画像、候选池、排行榜、明细即时联动，无需手动刷新 |
 | 错误语义 | 区块级错误（沿用 3.3 约定）：自然人不存在 → 后端 `40403`（`PERSON_NOT_FOUND`），卡内失败态可单独重试；需求事实文件缺失**不是错误**（`updatedAt=null` 待采集空态） |
-| 选择器 | 候选池 = 有任一来源贡献的自然人 + 全部账号（含未认领 / 多认领 / bot）；`githubId→login` 映射由服务端读时完成，前端直接用 `accountKey` |
+| 选择器 | 候选池 = 有任一来源贡献的自然人 + 全部账号（含未认领 / 多认领 / bot）；`githubId→login` 映射由服务端读时完成，前端直接用 `accountKey`；搜索为**纯前端子串过滤**（候选已整体下发，无搜索端点），键盘 ↑↓ / Enter / Esc，`combobox` + `listbox` aria 语义 |
+| 排行榜口径 | 只列**自然人**（名下已认领账号贡献全并求和）；**未认领账号与 bot 不进榜**（bot 事件不计入，同人物口径）；多认领账号按首条边归集（与画像口径一致，后端打 WARN）；归属取生效归属，未归属显示「individual」 |
 
 ---
 

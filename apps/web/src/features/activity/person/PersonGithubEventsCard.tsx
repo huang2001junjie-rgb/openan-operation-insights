@@ -13,6 +13,8 @@ export function PersonGithubEventsCard({
   isError,
   error,
   onRetry,
+  /** 账号下钻模式：事件表上方展示区间内总体信息（总提交 / 合并 PR / Issue / 代码行数，不受截断影响） */
+  showSummary = false,
 }: {
   /** 账号模式下展示「GitHub 账号 · login」 */
   title: string;
@@ -21,6 +23,7 @@ export function PersonGithubEventsCard({
   isError: boolean;
   error?: unknown;
   onRetry?: () => void;
+  showSummary?: boolean;
 }) {
   return (
     <Card className="reveal" padded={false}>
@@ -47,6 +50,26 @@ export function PersonGithubEventsCard({
         >
           {data ? (
             <>
+              {showSummary ? (
+                <div className="mb-4 grid grid-cols-2 gap-3 sm:grid-cols-4" aria-label="区间内总体信息">
+                  <div className="rounded-xl border border-ink-950/[0.07] bg-ink-950/[0.03] px-4 py-3">
+                    <div className="numeric text-xl font-semibold text-slate-50">{formatNumber(data.summary.commits)}</div>
+                    <div className="mt-0.5 text-xs text-slate-400">总提交</div>
+                  </div>
+                  <div className="rounded-xl border border-ink-950/[0.07] bg-ink-950/[0.03] px-4 py-3">
+                    <div className="numeric text-xl font-semibold text-slate-50">{formatNumber(data.summary.pullRequests)}</div>
+                    <div className="mt-0.5 text-xs text-slate-400">合并 PR</div>
+                  </div>
+                  <div className="rounded-xl border border-ink-950/[0.07] bg-ink-950/[0.03] px-4 py-3">
+                    <div className="numeric text-xl font-semibold text-slate-50">{formatNumber(data.summary.issues)}</div>
+                    <div className="mt-0.5 text-xs text-slate-400">Issue</div>
+                  </div>
+                  <div className="rounded-xl border border-ink-950/[0.07] bg-ink-950/[0.03] px-4 py-3">
+                    <div className="numeric text-xl font-semibold text-slate-50">{formatNumber(data.summary.linesChanged)}</div>
+                    <div className="mt-0.5 text-xs text-slate-400">代码行数</div>
+                  </div>
+                </div>
+              ) : null}
               <div className="overflow-x-auto rounded-xl border border-ink-950/[0.07]">
                 <table className="data-table min-w-[720px]">
                   <thead>
@@ -55,7 +78,7 @@ export function PersonGithubEventsCard({
                       <th scope="col">类型</th>
                       <th scope="col">事件</th>
                       <th scope="col" className="text-right">提交</th>
-                      <th scope="col" className="text-right">代码行</th>
+                      <th scope="col" className="text-right">代码行数</th>
                     </tr>
                   </thead>
                   <tbody>

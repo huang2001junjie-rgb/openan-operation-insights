@@ -53,6 +53,9 @@ export const queryKeys = {
 
   // 个人模式（ADR-0020）：候选池 / 画像 / 两类明细，全部由后端读时派生
   personCandidates: ['person', 'candidates'] as const,
+  /** 自然人排行榜（ADR-0025）：GitHub 指标随区间变化，from/to 必须进 key；Confluence 恒全历史 */
+  personRank: (params: PersonRankParams = {}) =>
+    ['person', 'rank', { from: params.from ?? '', to: params.to ?? '' }] as const,
   personContributions: (params: PersonContributionsParams) =>
     ['person', 'contributions', { personId: params.personId, from: params.from ?? '', to: params.to ?? '' }] as const,
   personGithubEvents: (params: PersonGithubEventsParams) =>
@@ -67,6 +70,12 @@ export const queryKeys = {
 
 export interface PersonContributionsParams {
   personId: string;
+  from?: string;
+  to?: string;
+}
+
+/** 自然人排行榜参数（ADR-0025）：区间作用于 GitHub 四项，Confluence 三项恒全历史 */
+export interface PersonRankParams {
   from?: string;
   to?: string;
 }

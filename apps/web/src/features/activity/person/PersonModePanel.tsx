@@ -1,21 +1,23 @@
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { EmptyState } from '@/components/ui/States';
 import { Card, CardTitle } from '@/components/ui/Card';
 import { DateInput, Field } from '@/components/ui/Field';
-import { IconUserPlus } from '@/components/icons';
+import { IconSearch, IconUserPlus } from '@/components/icons';
 import { rangeEndInstant, rangeStartInstant, toLocalDateInput } from '@/lib/format';
 import {
   usePersonCandidates,
   usePersonConfluenceRequirements,
   usePersonContributions,
   usePersonGithubEvents,
+  usePersonRank,
 } from '@/hooks/usePerson';
 import type { Organization } from '@/types/contract';
 import { PersonConfluenceRequirementsCard } from './PersonConfluenceRequirementsCard';
 import { PersonEntityPicker, selectionOf, type PersonSelection } from './PersonEntityPicker';
 import { PersonGithubEventsCard } from './PersonGithubEventsCard';
 import { PersonProfileCard } from './PersonProfileCard';
+import { PersonRankCard } from './PersonRankCard';
 
 const MS_PER_DAY = 86_400_000;
 
@@ -61,6 +63,9 @@ export function PersonModePanel({ organizations = [] }: { organizations?: Organi
   const accountSource = selection?.kind === 'account' ? selection.source : null;
 
   const candidatesQuery = usePersonCandidates();
+  const rankQuery = usePersonRank({ from: fromIso, to: toIso });
+  /** 画像卡锚点：点击排行榜条目后滚动到这里 */
+  const profileAnchorRef = useRef<HTMLDivElement>(null);
   const contributionsQuery = usePersonContributions(
     { personId, from: fromIso, to: toIso },
     selection?.kind === 'person',
@@ -86,6 +91,36 @@ export function PersonModePanel({ organizations = [] }: { organizations?: Organi
         : {},
     selection?.kind === 'person' || accountSource === 'confluence',
   );
+
+const scrollToProfile = () => {
+    profileAnchorRef.current?.scrollIntoView({
+      behavior: window.matchMedia('(prefers-reduced-motion: reduce)').matches
+        ? 'auto'
+        : 'smooth',
+      block: 'start',
+    });
+  };
+
+  /** 排行榜点击后待执行的画像定位（由 useEffect 在渲染提交后消费，不依赖 rAF——后台标签页 rAF 会被节流） */
+  const [pendingProfileScroll, setPendingProfileScroll] = useState(false);
+  useEffect(() => {
+    if (!pendingProfileScroll) return;
+    if (selection?.kind === 'person') {
+      scrollToProfile();
+      setPendingProfileScroll(false);
+    }
+  }, [pendingProfileScroll, selection]);
+
+  /** 点击排行榜条目：选中该自然人并滚动到画像卡位置 */
+  const selectFromRank = (personId: string) => {
+    if (selection?.kind === 'person' && selection.personId === personId) {
+      // 重复点击已选中的条目：状态不变，直接滚动
+      scrollToProfile();
+      return;
+    }
+    applySelection({ kind: 'person', personId });
+    setPendingProfileScroll(true);
+  };
 
   const applySelection = (next: PersonSelection | null) => {
     setSearchParams((prev) => {
@@ -127,13 +162,6 @@ export function PersonModePanel({ organizations = [] }: { organizations?: Organi
         </div>
 
         <div className="flex flex-wrap items-end gap-3 px-5 pb-5 sm:px-6 sm:pb-6">
-          <PersonEntityPicker
-            candidates={candidatesQuery.data}
-            selection={selection}
-            onChange={applySelection}
-            isLoading={candidatesQuery.isLoading}
-          />
-
           <Field label="区间起点" className="w-40">
             <DateInput
               aria-label="区间起点"
@@ -173,6 +201,32 @@ export function PersonModePanel({ organizations = [] }: { organizations?: Organi
         </p>
       </Card>
 
+      <PersonRankCard
+        data={rankQuery.data}
+        isLoading={rankQuery.isLoading}
+        isError={rankQuery.isError}
+        error={rankQuery.error}
+        onRetry={() => void rankQuery.refetch()}
+        selectedPersonId={selection?.kind === 'person' ? selection.personId : null}
+        onSelect={selectFromRank}
+      />
+
+      <Card className="reveal">
+        <CardTitle
+          title="搜索并选择"
+          description="输入关键字过滤候选人；选中自然人看统一画像，选中单个账号直接下钻来源明细"
+          icon={<IconSearch width={16} height={16} />}
+        />
+        <div className="mt-4">
+          <PersonEntityPicker
+            candidates={candidatesQuery.data}
+            selection={selection}
+            onChange={applySelection}
+            isLoading={candidatesQuery.isLoading}
+          />
+        </div>
+      </Card>
+
       {!selection ? (
         <Card className="reveal">
           <EmptyState
@@ -183,14 +237,16 @@ export function PersonModePanel({ organizations = [] }: { organizations?: Organi
       ) : null}
 
       {selection?.kind === 'person' ? (
-        <PersonProfileCard
-          data={contributionsQuery.data}
-          isLoading={contributionsQuery.isLoading}
-          isError={contributionsQuery.isError}
-          error={contributionsQuery.error}
-          onRetry={() => void contributionsQuery.refetch()}
-          organizations={organizations}
-        />
+        <div ref={profileAnchorRef}>
+          <PersonProfileCard
+            data={contributionsQuery.data}
+            isLoading={contributionsQuery.isLoading}
+            isError={contributionsQuery.isError}
+            error={contributionsQuery.error}
+            onRetry={() => void contributionsQuery.refetch()}
+            organizations={organizations}
+          />
+        </div>
       ) : null}
 
       {selection && (selection.kind === 'person' || selection.source === 'github') ? (
@@ -201,6 +257,7 @@ export function PersonModePanel({ organizations = [] }: { organizations?: Organi
           isError={githubEventsQuery.isError}
           error={githubEventsQuery.error}
           onRetry={() => void githubEventsQuery.refetch()}
+          showSummary={selection?.kind === 'account'}
         />
       ) : null}
 
@@ -212,6 +269,7 @@ export function PersonModePanel({ organizations = [] }: { organizations?: Organi
           isError={requirementsQuery.isError}
           error={requirementsQuery.error}
           onRetry={() => void requirementsQuery.refetch()}
+          showSummary={selection?.kind === 'account'}
         />
       ) : null}
     </div>

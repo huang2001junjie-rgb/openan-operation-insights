@@ -100,7 +100,7 @@ cd apps/api && npm run collect:github     # 进入子包写法
 | `npm run collect:github:check` | GitHub 采集写路径 + 落盘结构 + 事件明细 + 纯自动覆盖 | `79/79 通过` | ❌ 不联网、无需 token |
 | `npm run collect:wiki:check` | Confluence 选页 / 两维取数 / 归属 / 幂等 / 需求级事实 | `全部通过（91 项）` | ❌ 不联网、无需 token |
 | `npm run identity:check` | 身份认领 / 生效归属 / 候选池 / 花名册 / 区间口径 | `73/73 通过` | ❌ 不联网、无需启动服务 |
-| `npm run person:check` | 个人模式四个 `/api/person-*` 端点 | `66 通过 / 0 失败` | ❌ 不联网、无需启动服务 |
+| `npm run person:check` | 个人模式五个 `/api/person-*` 端点（画像 / 事件 / 需求 / 候选池 / 排行榜） | `81 通过 / 0 失败` | ❌ 不联网、无需启动服务 |
 | `npm run release:check` | 版本发布读侧派生：汇总口径 / 版本历史倒序 / `latest ≡ releases[0]` / 发布周期 | `14 通过 / 0 失败` | ❌ 不联网、无需启动服务 |
 | `npm run smoke` | 运行中服务的核心端点与响应信封 | `26/26` | ✅ 需先启动 API（可不含外网） |
 
@@ -317,7 +317,7 @@ npm run build
 npm run collect:github:check -w @openan/api   # 79/79
 npm run collect:wiki:check -w @openan/api     # 91 项
 npm run identity:check -w @openan/api         # 73/73
-npm run person:check -w @openan/api           # 66 项
+npm run person:check -w @openan/api           # 81 项
 npm run release:check -w @openan/api          # 14 项
 npm run collect:github -w @openan/api         # 无游标 → 自动全量
 npm run collect:wiki -w @openan/api           # 恒全量
@@ -366,7 +366,7 @@ npm run smoke -w @openan/api                  # 需已启动 API
 | `collect:wiki:check` | `apps/api/scripts/confluence-check.mjs` | 05 §5.4、03 §12 |
 | `collect:meetings` | `apps/api/scripts/import-meetings.ts` | 05 §10、07 M1、ADR-0005 / 0022 |
 | `identity:check` | `apps/api/scripts/identity-check.mjs` | 05 §5.4、04 §5.3.10～15、ADR-0017 / 0018 |
-| `person:check` | `apps/api/scripts/person-check.mjs` | 05 §5.4、ADR-0020 / 0021 |
+| `person:check` | `apps/api/scripts/person-check.mjs` | 05 §5.4、ADR-0020 / 0021 / 0025 |
 | `release:check` | `apps/api/scripts/release-check.mjs` | 04 §5.3.18、07 §2.6、ADR-0019 / 0024 |
 | `smoke` | `apps/api/scripts/smoke.mjs` | 05 §7 验收、04 §5 |
 | `migrate:github-accounts-v3` | `apps/api/scripts/bump-github-accounts-schema.mjs` | 04 §1.1、07 P2、10 §2/§4、ADR-0023 |

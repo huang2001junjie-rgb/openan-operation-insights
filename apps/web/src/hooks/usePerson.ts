@@ -4,6 +4,7 @@ import type {
   PersonConfluenceRequirementsData,
   PersonContributionsData,
   PersonGithubEventsData,
+  PersonRankData,
 } from '@/types/contract';
 import { apiGet } from '@/lib/api-client';
 import {
@@ -11,6 +12,7 @@ import {
   type PersonConfluenceRequirementsParams,
   type PersonContributionsParams,
   type PersonGithubEventsParams,
+  type PersonRankParams,
 } from './query-keys';
 
 /** 丢弃 undefined/null 与空串后拼 query string（空值参数不得出现在 URL 里） */
@@ -32,6 +34,17 @@ export function usePersonCandidates() {
   return useQuery({
     queryKey: queryKeys.personCandidates,
     queryFn: () => apiGet<PersonCandidatesData>('/person-candidates'),
+    staleTime: 5 * 60_000,
+  });
+}
+
+/** 自然人排行榜矩阵（`/person-rank`，ADR-0025）：GitHub 四项随区间，Confluence 三项恒全历史 */
+export function usePersonRank(params: PersonRankParams = {}, enabled = true) {
+  return useQuery({
+    queryKey: queryKeys.personRank(params),
+    queryFn: () =>
+      apiGet<PersonRankData>(withParams('/person-rank', { from: params.from, to: params.to })),
+    enabled,
     staleTime: 5 * 60_000,
   });
 }
