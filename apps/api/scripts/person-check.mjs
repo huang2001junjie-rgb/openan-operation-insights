@@ -147,7 +147,7 @@ function makeDataDir(withRequirements = true) {
   writeFileSync(join(dir, 'persons.json'), JSON.stringify(envelope(PERSONS), null, 2));
   writeFileSync(join(dir, 'identity-claims.json'), JSON.stringify(envelope(CLAIMS), null, 2));
   writeFileSync(join(dir, 'organizations.json'), JSON.stringify(envelope(ORGS), null, 2));
-  writeFileSync(join(dir, 'github-accounts.json'), JSON.stringify(envelope(CONTRIBUTORS, 2), null, 2));
+  writeFileSync(join(dir, 'github-accounts.json'), JSON.stringify(envelope(CONTRIBUTORS, 3), null, 2));
   writeFileSync(join(dir, 'confluence-accounts.json'), JSON.stringify(envelope(CONFLUENCE_ACCOUNTS), null, 2));
   writeFileSync(join(dir, 'github-events.json'), JSON.stringify(envelope(EVENTS, 2), null, 2));
   if (withRequirements) {
@@ -162,7 +162,7 @@ function makeService(dir, baseUrl = BASE_URL) {
   const config = { get: (key) => (key === 'confluence.baseUrl' ? baseUrl : undefined) };
   return new PersonInsightService(
     repo('github-events.json', validators.isGithubContributionEventArray, 2),
-    repo('github-accounts.json', validators.isContributorArray, 2),
+    repo('github-accounts.json', validators.isContributorArray, 3),
     repo('confluence-accounts.json', validators.isConfluenceAccountArray),
     repo('confluence-requirements.json', validators.isConfluenceRequirementEventArray),
     repo('identity-claims.json', validators.isIdentityClaimArray),

@@ -1043,7 +1043,53 @@ function main() {
     checkEventsValid(events, '缺时间戳拒绝');
   }
 
-  console.log('\n[9] 隔离性：真实 data/ 与合成种子均未被改动');
+  console.log('\n[9] 纯自动采集（ADR-0023）：旧值/人工字段被采集覆盖，落盘只含标准字段');
+  {
+    const dir = makeDataDir();
+    const accountsPath = join(dir, 'github-accounts.json');
+    const before = readJson(accountsPath);
+    const aria = before.data.find((item) => item.contributorId === 'aria-dev');
+    const kai = before.data.find((item) => item.contributorId === 'kai-zhou');
+    Object.assign(aria, {
+      name: '人工旧名',
+      orgId: 'harbor-cloud',
+      avatarUrl: 'https://old.example/avatar.png',
+      joinedAt: '2020-01-01T00:00:00Z',
+      description: '旧人工简介',
+    });
+    Object.assign(kai, {
+      joinedAt: '2020-01-01T00:00:00Z',
+      description: '旧人工简介',
+    });
+    writeJson(accountsPath, before);
+
+    runCollector(dir, ['--mode=full']);
+    const after = readJson(accountsPath).data;
+    const ariaAfter = after.find((item) => item.contributorId === 'aria-dev');
+    const kaiAfter = after.find((item) => item.contributorId === 'kai-zhou');
+    check(
+      '采集覆盖旧 name / orgId / avatarUrl（不再人工优先）',
+      ariaAfter?.name === 'Aria Dev' &&
+        ariaAfter?.orgId === null &&
+        ariaAfter?.avatarUrl === 'https://avatars.githubusercontent.com/u/2002?v=4' &&
+        ariaAfter?.githubId === 2002,
+      `name=${ariaAfter?.name} / orgId=${ariaAfter?.orgId} / githubId=${ariaAfter?.githubId}`,
+    );
+    check(
+      'joinedAt / description 不再保留（本轮命中账号与无事件档案均清除）',
+      after.every(
+        (item) => !('joinedAt' in item) && !('description' in item),
+      ) && Boolean(kaiAfter),
+      `含人工字段=${after.filter((item) => 'joinedAt' in item || 'description' in item).length} / kai保留=${Boolean(kaiAfter)}`,
+    );
+    check(
+      '全量模式无事件账号档案保留、指标移除',
+      Boolean(kaiAfter) && kaiAfter.github === undefined,
+      `kai=${kaiAfter ? '档案在' : '缺失'}`,
+    );
+  }
+
+  console.log('\n[10] 隔离性：真实 data/ 与合成种子均未被改动');
   {
     check(
       '仓库 data/ 逐字节未变',

@@ -484,7 +484,7 @@ for i in $(seq 1 20); do curl -s -o /dev/null http://127.0.0.1:3000/api/home/sum
 | --- | --- |
 | 定时采集 | timer 自动（GitHub 6h / Confluence 12h）；看 `journalctl -u openan-collect-github` / `-u openan-collect-confluence` |
 | 例会台账 | 上传 `data/source/meetings.xlsx` → `npm run collect:meetings -w @openan/api` |
-| 人工档案 | 身份控制台页面（自然人 / 认领 / 归属）；或直接编辑 `organizations.json` / `summits.json` / `home.json` / `github-accounts.json` 的人工字段 |
+| 人工档案 | 身份控制台页面（自然人 / 认领 / 归属）；或直接编辑 `organizations.json` / `summits.json` / `home.json`（`github-accounts.json` 为纯自动采集产物，v3 起不再有人工字段、不得手改，见 `10` §2.2） |
 | 采集写坏某条事件 | 增量修不了已落盘的坏记录 → 重跑 `npm run collect:github:full -w @openan/api`（整体替换） |
 | Confluence 计数异常 / 选页不对 | `npm run collect:wiki:probe -w @openan/api` 看选页与解析报告 |
 

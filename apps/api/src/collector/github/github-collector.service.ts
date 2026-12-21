@@ -730,9 +730,11 @@ export class GithubCollectorService {
   }
 
   /**
-   * 合并贡献者：保留人工维护字段（joinedAt / description），只补齐采集得到的字段。
-   * GitHub 指标（ADR-0003）：本轮有记录 → 写入聚合结果（增量已含基线叠加）；
-   * 本轮无记录 → 增量模式保留已入库指标，全量模式移除（与组织贡献"整体替换"语义对称）。
+   * 合并贡献者（ADR-0023：`github-accounts.json` 为纯自动采集产物）。
+   * - 档案字段（`name` / `orgId` / `avatarUrl` / `githubId`）以本轮采集结果覆盖旧值，不再人工优先；
+   * - `joinedAt` / `description` 已从契约删除，不保留任何未知/人工字段（显式重建标准字段）；
+   * - GitHub 指标（ADR-0003）：本轮有记录 → 写入聚合结果（增量已含基线叠加）；
+   *   本轮无记录 → 增量模式保留已入库指标，全量模式移除（与组织贡献"整体替换"语义对称）。
    */
   private mergeContributors(
     current: Contributor[],
@@ -740,7 +742,16 @@ export class GithubCollectorService {
     personAggregates: Map<string, MetricsAggregate>,
     mode: GithubCollectOptions['mode'],
   ): Contributor[] {
-    const merged = [...current];
+    // 显式重建标准字段：丢弃旧文件里可能残留的人工/未知字段（v2 的 joinedAt / description），
+    // 保证落盘文件只有采集定义的标准字段；github 指标保留到下面按模式决定是否更新 / 移除。
+    const merged: Contributor[] = current.map((item) => ({
+      contributorId: item.contributorId,
+      githubId: item.githubId,
+      name: item.name,
+      orgId: item.orgId ?? null,
+      avatarUrl: item.avatarUrl ?? '',
+      ...(item.github ? { github: item.github } : {}),
+    }));
     const index = new Map(merged.map((item, position) => [item.contributorId, position]));
 
     const metricsOf = (contributorId: string): AccountGithubMetrics | undefined => {
@@ -779,12 +790,12 @@ export class GithubCollectorService {
       const existing = merged[position];
       const nextGithub = metrics ?? (mode === 'incremental' ? existing.github : undefined);
       const updated: Contributor = {
-        ...existing,
+        contributorId: existing.contributorId,
         githubId: author.githubId ?? existing.githubId,
-        // 人工维护过的名称/归属优先保留，避免采集覆盖人工校对结果
-        name: existing.name || author.name,
-        orgId: existing.orgId ?? author.orgId,
-        avatarUrl: existing.avatarUrl || author.avatarUrl,
+        // ADR-0023：采集结果覆盖旧值（不再人工优先），修正旧采集值锁死问题
+        name: author.name,
+        orgId: author.orgId,
+        avatarUrl: author.avatarUrl,
       };
       if (nextGithub) {
         updated.github = nextGithub;
@@ -794,7 +805,7 @@ export class GithubCollectorService {
       merged[position] = updated;
     });
 
-    // 全量模式：本轮无记录的人指标归零移除（含仅人工维护的档案），档案字段保留
+    // 全量模式：本轮无记录的人指标归零移除（档案保留，字段仍为上次采集值，无人工字段）
     if (mode === 'full') {
       merged.forEach((item, position) => {
         if (!personAggregates.has(item.contributorId)) {

@@ -73,8 +73,7 @@ function makeRepos(dir, seed) {
     persons: makeRepo(dir, 'persons.json', validators.isPersonArray),
     claims: makeRepo(dir, 'identity-claims.json', validators.isIdentityClaimArray),
     organizations: makeRepo(dir, 'organizations.json', validators.isOrganizationArray),
-    // v2：github 指标含仓库清单 repoIds（ADR-0017 决策 15），与生产期望版本一致
-    contributors: makeRepo(dir, 'github-accounts.json', validators.isContributorArray, 2),
+    contributors: makeRepo(dir, 'github-accounts.json', validators.isContributorArray, 3),
     confluenceAccounts: makeRepo(
       dir,
       'confluence-accounts.json',
@@ -107,7 +106,7 @@ function makeDataDir(withSources = true) {
   writeFileSync(join(dir, 'identity-claims.json'), JSON.stringify(envelope([]), null, 2));
   writeFileSync(join(dir, 'organizations.json'), JSON.stringify(envelope(ORGS), null, 2));
   if (withSources) {
-    writeFileSync(join(dir, 'github-accounts.json'), JSON.stringify(envelope(CONTRIBUTORS, 2), null, 2));
+    writeFileSync(join(dir, 'github-accounts.json'), JSON.stringify(envelope(CONTRIBUTORS, 3), null, 2));
     writeFileSync(join(dir, 'confluence-accounts.json'), JSON.stringify(envelope(CONFLUENCE_ACCOUNTS), null, 2));
     writeFileSync(join(dir, 'meetings.json'), JSON.stringify(envelope(MEETINGS), null, 2));
   }
@@ -330,29 +329,32 @@ async function scenarioDerivation() {
   ];
 
   const dir = makeDataDir(false);
-  writeFileSync(join(dir, 'github-accounts.json'), JSON.stringify(envelope(contributors, 2), null, 2));
+  writeFileSync(join(dir, 'github-accounts.json'), JSON.stringify(envelope(contributors, 3), null, 2));
 
-  // 版本守卫：v1 文件（github 无 repoIds）必须被拒，而不是静默按空集合处理
+  // 版本守卫：缺 repoIds 的旧结构必须被拒，而不是静默按空集合处理
   const legacyDir = makeDataDir(false);
   writeFileSync(
     join(legacyDir, 'github-accounts.json'),
     JSON.stringify(
-      envelope([
-        {
-          contributorId: 'legacy',
-          githubId: 1,
-          name: 'Legacy',
-          orgId: null,
-          github: { pullRequests: 1, commits: 1, issues: 0, linesChanged: 1, repos: 1 },
-        },
-      ]),
+      envelope(
+        [
+          {
+            contributorId: 'legacy',
+            githubId: 1,
+            name: 'Legacy',
+            orgId: null,
+            github: { pullRequests: 1, commits: 1, issues: 0, linesChanged: 1, repos: 1 },
+          },
+        ],
+        3,
+      ),
       null,
       2,
     ),
   );
   await expectCode(
-    'v1 账号文件（缺 repoIds）→ 50001',
-    () => makeRepo(legacyDir, 'github-accounts.json', validators.isContributorArray, 2).read(),
+    '旧结构账号文件（缺 repoIds）→ 50001',
+    () => makeRepo(legacyDir, 'github-accounts.json', validators.isContributorArray, 3).read(),
     50001,
   );
 
@@ -536,7 +538,7 @@ async function scenarioDerivation() {
   // 所选组织的账号后**重新派生**，使「所选组织级合计 ≡ 所选组织仓库级求和」成立。
   const repoProvider = new JsonRepoContributionProvider(
     { read: async () => envelope(events, 2) },
-    { read: async () => envelope(contributors, 2) },
+    { read: async () => envelope(contributors, 3) },
     { read: async () => envelope(claims) },
     { read: async () => envelope(persons) },
   );

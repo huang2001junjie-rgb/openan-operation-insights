@@ -355,11 +355,9 @@ export interface Contributor {
   name: string;
   orgId?: string | null;
   avatarUrl?: string;
-  joinedAt?: string;
-  description?: string;
   /**
-   * GitHub 协作指标（ADR-0003）：仅采集到贡献记录的个人才有；人工维护的纯档案可缺失。
-   * 含仓库清单 `repoIds`（ADR-0017 决策 15），供组织级派生取并集还原去重仓库数。
+   * GitHub 协作指标（ADR-0003）：由采集器按轮写入的基线快照，读路径不消费；无采集记录时缺失。
+   * 含仓库清单 `repoIds`（ADR-0017 决策 15），供离线核对与回填脚本使用。
    */
   github?: AccountGithubMetrics;
 }
@@ -604,7 +602,7 @@ interface IdentityCandidateBase {
   claimedBy: IdentityCandidateOwner[];
 }
 
-/** GitHub 候选：`metrics` 取自 `github-accounts.json` 的人工维护值（无采集记录时缺失） */
+/** GitHub 候选：`metrics` 取自 `github-accounts.json` 的 `github` 基线快照（采集器写入，读路径不消费；无采集记录时缺失） */
 export interface GithubIdentityCandidate extends IdentityCandidateBase {
   source: 'github';
   avatarUrl?: string;

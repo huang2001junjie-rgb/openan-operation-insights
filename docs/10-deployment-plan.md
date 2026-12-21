@@ -1,6 +1,6 @@
 # 10. 部署方案：机器角色、写入规则与数据备份
 
-**状态**：已定稿（v3.0）｜ **更新日期**：2026-12-17 ｜ **当前部署机**：`linux-openan-0002`（`192.168.1.155`，登录用户 `h00971836`，仓库 `/home/h00971836/openan-operation-insights`）
+**状态**：已定稿（v3.1）｜ **更新日期**：2026-12-21 ｜ **当前部署机**：`linux-openan-0002`（`192.168.1.155`，登录用户 `h00971836`，仓库 `/home/h00971836/openan-operation-insights`）
 **关联文档**：[12-deployment-runbook.md](./12-deployment-runbook.md)（**如何部署**：可复制命令与日常运维）、[11-commands.md](./11-commands.md)（全部 npm 命令）、[04-data-and-api-contract.md](./04-data-and-api-contract.md)（落盘契约）、[07-data-catalog.md](./07-data-catalog.md)（数据来源登记）、[08-lan-deployment-guide.md](./08-lan-deployment-guide.md)（**已废除**，仅作原理 / 排障参考）
 **本文档用途**：只回答**「为什么这么部署、谁在哪台机器上写、数据怎么保住」**——① 两台机器的写入规则（§2）；② 部署形态与调度频率的决策与理由（§3）；③ 数据风险与备份（§4）。**不包含任何可复制命令**：命令与运维步骤一律在 `12`。
 
@@ -46,7 +46,7 @@
 | `persons.json` / `identity-claims.json` | 身份控制台写接口（`/api/identity/*`） | 部署机 | **不可再生**；每次写操作追加 `data/.identity-audit.jsonl` |
 | `organizations.json` / `summits.json` / `home.json` | 人（直接编辑 JSON） | 部署机 | **不可再生** |
 | `data/source/meetings.xlsx` | 人（运营维护台账） | 部署机 | **不可再生**；改完跑 `collect:meetings` 生成 `meetings.json` |
-| **`github-accounts.json`（混合文件）** | 采集器补指标 + 人工字段（`joinedAt` / `description` 纯人工；`name` / `orgId` / `avatarUrl` 人工优先） | 部署机 | ⚠️ 采集器以**本机现有文件**为基线合并，人工字段**只能在部署机改**（见 §2.4） |
+| **`github-accounts.json`（纯自动采集，ADR-0023）** | GitHub 采集器（`collect:github`） | 部署机 | 账号档案 + 指标快照；**不可人工编辑**：档案字段按本轮采集结果覆盖，v3 已删除 `joinedAt` / `description` |
 | `.sync-state*.json` / `.identity-audit.jsonl` / `.snapshots/` / `data/.*.tmp` | 运行进程 | 部署机 | 运行态，非契约 |
 
 ### 2.3 三条硬规则
@@ -60,8 +60,7 @@
 | 理由 | 说明 |
 | --- | --- |
 | `git pull` 会覆盖人工数据 | `data/*.json` 在库里时，部署机 `git pull` 会尝试更新它们，而采集器 / 控制台刚改过 ⇒ 冲突，或被库里的旧版本覆盖（等于把最新的认领边回滚） |
-| 部署机 `git status` 永远脏 | 采集器每 6h 改一批文件、控制台每次写操作都改 `persons.json` / `identity-claims.json`，部署机无法干净 pull，两边还会互相覆盖 |
-| 混合文件无法跨机协作 | `github-accounts.json` 由采集器以**本机文件**为基线合并（`mergeContributors`：保留 `joinedAt` / `description` / 已有的 `name` 与 `orgId`，只覆盖采集字段）。开发机改完 push，部署机一 pull 就冲突 / 回滚 |
+| 部署机 `git status` 永远脏 | 采集器每 6h 改一批文件（含每轮覆盖的 `github-accounts.json`）、控制台每次写操作都改 `persons.json` / `identity-claims.json`，部署机无法干净 pull，两边还会互相覆盖 |
 
 出库后的两个代价（必须接受）：
 
@@ -74,7 +73,7 @@
 | --- | --- | --- |
 | 自然人、认领边（自然人认领账号 = 认领边；组织认领自然人 = `Person.orgId`） | **身份匹配控制台页面**（`/admin/identity`）→ `/api/identity/*` 五个写接口；`ADMIN_TOKEN` 由管理员持守、不共享 | 下一个请求即生效（`JsonRepository` 按文件 mtime 失效，读时派生） |
 | `organizations.json` / `summits.json` / `home.json` | **没有写接口**，直接在部署机编辑 JSON | 同上；接口层另有 `CACHE_TTL_SECONDS=300` 内存缓存，最坏等 5 分钟，着急就重启 API |
-| `github-accounts.json` 的人工字段（纯人工：`joinedAt` / `description`；人工优先：`name` / `orgId` / `avatarUrl`） | **没有写接口**（控制台只写 `persons.json` / `identity-claims.json`），直接编辑 JSON；下轮采集会保留它们。⚠️ 账号级 `orgId` 只是**采集口径**：对外展示的生效归属 = 认领边派生的 `Person.orgId` ?? 账号级 `orgId` ?? `unattributed`，所以改它只对**未被认领**的账号生效 | 同上 |
+| `github-accounts.json`（纯自动采集，ADR-0023） | **没有人工写入方式**（控制台只写 `persons.json` / `identity-claims.json`，且该文件不再保留人工字段）；账号归属请走「自然人 + 认领边」（`Person.orgId` + `identity-claims.json`），展示归属按认领边优先派生 | 下一个请求即生效 |
 | `data/source/meetings.xlsx` | 上传 xlsx → `npm run collect:meetings -w @openan/api`（手动，不进 cron） | 落盘即生效（同上缓存） |
 
 ### 2.6 开发机怎么拿数据、怎么验证
@@ -159,7 +158,8 @@
 - `data/home.json`（首页指标人工口径）
 - `data/source/meetings.xlsx`（例会台账源文件）
 - `data/.snapshots/`（历史快照留痕）
-- `data/github-accounts.json` 的**人工字段**（纯人工：`joinedAt` / `description`；人工优先：`name` / `orgId` / `avatarUrl`）—— 采集器只覆盖采集字段，重采**不会**重建这些人工值
+
+> `data/github-accounts.json` **不在**本清单：自 ADR-0023 起它是纯自动采集产物（v3 删除 `joinedAt` / `description`，采集覆盖旧值），可由 `collect:github:full` 重采再生（caveats 见 §4.2）；全量 `tar` 仍覆盖它，但不再有「人工字段不可再生」这一项。
 
 > 上一版（v1.x §5）的清单**漏了 `persons.json` 与 `identity-claims.json`**，本版补齐（`docs/09` §3.5 已登记该缺口）。
 
@@ -179,6 +179,7 @@
 
 | 版本 | 日期 | 变更 |
 | --- | --- | --- |
+| v3.1 | 2026-12-21 | **`github-accounts.json` 收敛为纯自动采集产物（[ADR-0023](./adr/0023-github-accounts-pure-auto.md)）**：① §2.2 写入者矩阵改为「GitHub 采集器唯一写入、不可人工编辑」（v3 删除 `joinedAt` / `description`，档案字段采集覆盖）；② §2.4 删除「混合文件无法跨机协作」理由（`data/` 出库理由改为「人工数据回滚」与「部署机 `git status` 永远脏」两条）；③ §2.5 删除 `github-accounts.json` 人工字段写入方式，账号归属一律走「自然人 + 认领边」；④ §4.3 不可再生清单移除「`github-accounts.json` 的人工字段」，改为说明该文件可由全量采集再生。**本条仅为 `10` 文档同步**；代码 / 契约 / 自检变更见 README v1.53 与 ADR-0023 |
 | v3.0 | 2026-12-17 | **拆分**：本文档收敛为**纯方案**（机器角色与写入规则 / 部署形态与调度 / 数据风险与备份），**删除**原 §3「需要向同事索要的资源（清单 A）」与 §4「需要向同事确认的问题（清单 B）」，**移出**全部可复制命令与日常运维（原 §5 部署命令、§6 日常运维、§8 信息采集清单 → 新建 [12-deployment-runbook.md](./12-deployment-runbook.md)）。新增 §3「部署形态与调度」：形态决策表、前置条件一句话、**采集调度理由**（GitHub 6h 增量有游标成本低；Confluence 恒全量因聚合是全量替换语义、增量需按页账本未实现、`--mode=incremental` 直接报错）、备份调度与「全量 tar = 打包 + gzip 压缩、每次整目录」的说明。§2.2 / §2.5 / §4.3 补记 `github-accounts.json` 的人工字段边界（控制台**不写**该文件，人工字段与账号级 `orgId` 只能直接编辑 JSON） |
 | v2.0 | 2026-12-16 | **推翻重写**。① 新增「机器角色与写入规则」：定死「部署机唯一写入者 / `data/` 不入 git / 开发机只读」，含角色表、文件 × 写入者矩阵、三条硬规则、`data/` 出库的三个理由与两个代价、人工档案在部署机的写入方式、开发机取数与验证方式。② `.gitignore` 改为整目录忽略 `data/`（含 `data/source/meetings.xlsx`），`git rm -r --cached data` 移出索引（工作区文件保留）。③ 由「不备份决策」改为「数据风险与备份」：每日全量 `tar`（保留 14 份、按份数淘汰、`.tmp` + `mv`、`tar tzf` 自检、`Persistent=true`）；不可再生清单补 `persons.json` / `identity-claims.json`（v1.x 漏备案）；新增「重采 ≠ 无损」三个折扣与「自动快照机制并未实现」。④ 新增「数据初始化」（clone 后仓库无 `data/`，二选一：scp 或从零采集，并注明从零采集不产出人工档案）。⑤ 补 `data/` 体积实测（0.61 MB / 18 文件）。**未改代码、接口契约与部署机上的既有单元** |
 | v1.3 | 2026-11-28 | **08 文档已废除**：关联文档行、「照 08 实操」的指针统一改指本文档，并注明 08 仅作原理 / 排障参考；明确当前部署机为 `linux-openan-0002`（`192.168.1.155`） |

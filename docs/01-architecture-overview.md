@@ -229,7 +229,7 @@ flowchart TB
 flowchart LR
   S["ActivityService<br/>（业务逻辑）"] -->|依赖| P["ContributionPort<br/>（接口）"]
   P -->|DI Token 绑定| A1["JsonContributionProvider<br/>（唯一实现）"]
-  A1 --> D[("data/github-accounts.json<br/>账号级原子事实（v2 含 repoIds）")]
+  A1 --> D[("data/github-accounts.json<br/>账号档案（v3 纯自动采集；含 repoIds 基线）")]
   A1 --> K[("identity-claims.json + persons.json<br/>认领边 → 生效归属")]
   A1 --> O[("organizations.json<br/>决定桶的全覆盖与顺序")]
   G[("GitHub API")] -->|GraphQL| C["collector/<br/>（独立采集上下文）"]
@@ -383,7 +383,7 @@ openan-operation-insights/
 │   │   └── meetings.xlsx                  # 例会参会台账（运营手工更新）
 │   ├── home.json                          # 首页指标 + 下一次峰会（v2：不再落 externalDeveloperCount，改读时派生）
 │   ├── organizations.json                 # 组织档案（TSC 成员单位 / 参与单位 / 运营单位 / 独立开发者伪组织）
-│   ├── github-accounts.json               # 个人贡献者档案（GitHub 账号维度）— **读路径的原子事实**（v2：含仓库清单 repoIds）
+│   ├── github-accounts.json               # 个人贡献者账号档案（GitHub 账号维度，纯自动采集，ADR-0023）— v3：删人工字段，含仓库清单 repoIds；读路径只取展示/归属字段
 │   ├── github-organizations.json          # 组织 × 贡献指标（GitHub 类）— **基线快照**，读路径不用（ADR-0017）
 │   ├── confluence-accounts.json           # Confluence 账号级原子事实（v4，含 orgSource / effectiveOrgId 派生源）
 │   ├── confluence-organizations.json      # 组织 × Confluence 类指标 — 同为**基线快照**（ADR-0010）

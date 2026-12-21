@@ -125,9 +125,9 @@ const repositoryProviders = [
   },
   {
     provide: CONTRIBUTORS_REPOSITORY,
-    // v2：github 指标新增 repoIds（仓库清单，ADR-0017 决策 15）——组织级 repos 是去重数，
-    // 只能由账号级清单取并集得出；存量数据由 scripts/backfill-github-repo-ids.mjs 离线回填
-    useFactory: makeRepository<Contributor[]>('github-accounts.json', isContributorArray, 2),
+    // v3：纯自动采集产物（ADR-0023）——删除人工字段 joinedAt / description，档案字段改采集覆盖；
+    // v2 新增 github.repoIds（ADR-0017 决策 15）；存量 v2 数据用 scripts/bump-github-accounts-schema.mjs 迁移
+    useFactory: makeRepository<Contributor[]>('github-accounts.json', isContributorArray, 3),
     inject: [ConfigService],
   },
   {

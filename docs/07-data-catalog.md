@@ -79,7 +79,7 @@ flowchart LR
 | 编号 | 数据 | 一句话描述 | 状态 | 采集方式 |
 | --- | --- | --- | --- | --- |
 | P1 | 组织档案 | 全站组织主数据（主键、类型、别名、邮箱域名、Logo 等） | ✅ | 人工维护 |
-| P2 | 个人贡献者档案（GitHub） | 人工档案（姓名 / 头像 / `joinedAt` / `description`）+ 采集回填的 GitHub 协作指标（按 `githubId` 归并）；`schemaVersion` **2** 起含仓库清单 `repoIds`。⚠️ 事件明细（P9）上线后**降级为账号档案**：`github` 指标与 `repoIds` 不再参与读路径（基线快照），读路径只取展示与归属字段 | ✅ | 人工维护 + 外部 API |
+| P2 | 个人贡献者档案（GitHub） | 纯自动采集的账号档案（姓名 / 头像 / `githubId` / 采集口径 `orgId`）+ 采集的 GitHub 协作指标（按 `githubId` 归并）；`schemaVersion` **2** 起含仓库清单 `repoIds`，**v3 删除人工字段 `joinedAt` / `description`**（ADR-0023）。⚠️ 事件明细（P9）上线后**降级为账号档案**：`github` 指标与 `repoIds` 不再参与读路径（基线快照），读路径只取展示与归属字段 | ✅ | 外部 API（GitHub 采集器唯一写入） |
 | P3 | 数据更新时间 | 各文件信封的 `updatedAt`，供前端展示 | ➖ | 派生（文件信封） |
 | P4 | 采集运行状态 | 采集游标、配额、未归属登录名、仓库集合等运行态 | ✅ | 采集器写入（非契约） |
 | P5 | 自然人档案 | 跨来源认定为同一个人的**身份根**（`personId` + 展示名 + 归属组织） | ✅ | 人工维护（身份匹配控制台） |
@@ -169,7 +169,7 @@ flowchart LR
 - 未实现需补：① 范围配置目前依赖 `.env`；若需多环境共享口径，建议纳入受版本管理的配置；② 基线快照与派生的**漂移告警尚未实现**（ADR-0017 遗留债 2），当前只能靠 `collector-check.mjs` 离线比对。2026-10-30 实测漂移已量化：快照 `github-organizations.json` 只有 4 个桶（`huawei` 1504 / `cmcc` 148 / `unattributed` 157 / `zte` 4），而生效归属派生给出 14 个桶（`huawei` **1578** / `cmcc` 148 / `unattributed` **58** / `lfn` **25** / `zte` 4）。差异**总量守恒**（两侧合计均 1813），纯属桶间归属搬家，可拆成两部分：**认领边搬家 70 commits**（`unattributed → huawei` 45，来自 `wangyanlin1996` 40 + `eiedty` 5；`unattributed → lfn` 25，来自 `wrathwolf`）+ **快照自身归属解析与账号档案不一致 29 commits**（`huang2001junjie-rgb`：快照记 `unattributed`、档案 `orgId` 为 `huawei`）。前者是设计使然（生效归属**就该**盖过采集口径），后者才是需要告警的真漂移。
 
 **A2 个人贡献排行**
-- 状态：✅ 已实现（出参为**生效归属视图** `ContributorContributionView`）。来源：**事件明细** `data/github-events.json`（P9，GitHub 侧唯一原子事实）+ 账号档案 `data/github-accounts.json`（P2，`schemaVersion` **2**，**只取展示与归属字段**：`name` / `avatarUrl` / `githubId` / 采集口径 `orgId`）+ P6 认领边 + P5 自然人；接口 `GET /api/contributor-contributions`。派生**一跳**：`deriveGithubFromEvents` 直接产出 `contributors`（已排 bot 的账号视图）。⚠️ 账号档案里采集器写入的 `github` 指标与 `repoIds` **不再参与读路径**（降级为基线快照，见 P2）。
+- 状态：✅ 已实现（出参为**生效归属视图** `ContributorContributionView`）。来源：**事件明细** `data/github-events.json`（P9，GitHub 侧唯一原子事实）+ 账号档案 `data/github-accounts.json`（P2，`schemaVersion` **3**，**只取展示与归属字段**：`name` / `avatarUrl` / `githubId` / 采集口径 `orgId`）+ P6 认领边 + P5 自然人；接口 `GET /api/contributor-contributions`。派生**一跳**：`deriveGithubFromEvents` 直接产出 `contributors`（已排 bot 的账号视图）。⚠️ 账号档案里采集器写入的 `github` 指标与 `repoIds` **不再参与读路径**（降级为基线快照，见 P2）。
 - 采集：外部 API —— 采集器逐条落**事件**（一条 = 一个已合并 PR 或一条 Issue，幂等键 `kind + repository + number`）；同轮仍按 `githubId` / login 归并写账号档案的 `github` 指标（含 `repoIds`，`repos ≡ repoIds.length`，ADR-0017 决策 15），但那是快照、接口不读。
 - 口径：四项计数与 A1 **同源同一次遍历**（事件 → 账号级 → 组织级），故「个人之和 = 组织之和」由**函数形状**保证（`repos` 除外，组织级取并集，见 A1）；出参**追加**读时派生的 `personId` / `effectiveOrgId` / `orgSource`（`claim` / `collection` / `unattributed`；现测分布 **claim 16 / collection 13 / unattributed 11**）；**机器账号不在结果中**（现测 40 个账号视图 → 出参 **39** 条，只排掉 `dependabot`；其量仍计入 A1 的归属桶）；**只出现在事件里的账号才进榜**（有档案但本轮无事件者不出参，派生以事件为准）；**档案缺失兜底**：事件里有、账号档案里没有的 login 用事件 `author` 快照合成展示字段（`name` 缺失回落 login、`githubId` 缺失归一为 `0`、`orgId` 为 `null` ⇒ 走独立开发者兜底），现测该兜底**未触发**（40 个视图全部命中档案）。
 - 筛选/排序：`orgIds` 按 **`effectiveOrgId`** 匹配（认领优先；无认领且采集口径为空者落 `unattributed`），不再看账号级 `orgId`；**`repoIds` 任意组合**（`owner/repo` 全名，逗号分隔；缺省/空 ≡ 全选）——事件先按 `repository` 过滤再聚合，故账号指标与 `repoIds` 都在筛选范围内**重算**，`repos ≡ repoIds.length` 恒成立。排序在 **Service 层**（`ActivityService.listContributorContributions`）：默认按 `commits` 降序、`limit` 截断；派生层已按 `commits → pullRequests → issues → login` 稳定排序，故并列时保留该次序（前端再二次排序取 Top 8）。⚠️ 与 A1 的默认排序不同（A1 默认 `pullRequests`）。
@@ -324,11 +324,11 @@ flowchart LR
   - **`aliases` 覆盖率为 0**：14 条档案的 `aliases.github` / `aliases.confluence` **全部为空**，**采集口径**判定的第一优先级信号完全空转，当前 100% 依赖 `emailDomains` 兜底（13/14 条已配，仅 `unattributed` 为空，符合预期；v1.24 新增的 `unicom` 已配 `chinaunicom.cn` / `chinaunicom.com`，v1.48 新增的 `gsma` 已配 `gsma.com`）。**运营决定暂不处理**——该缺口不会静默失真：`confluence-collector.service.ts:879` 每轮采集都会打印告警「`aliases.confluence` 全部为空：本轮全部计数将归入『独立开发者』」。⚠️ 但该告警描述的是**采集口径**：Confluence 侧 23 个账号的 `orgSource` 确实全为 `unattributed`，而**生效归属**已被 22 条 `source=confluence` 认领边接管（实测只剩 1 个账号真落独立开发者，见 A3），故活跃页不再「全部归入独立开发者」；GitHub 侧同理（16 条 `source=github` 认领边，`orgSource` 分布 claim 16 / collection 13 / unattributed 11）。
 
 **P2 个人贡献者档案**
-- 状态：✅ 已实现（混合实体），⚠️ 但自事件明细（P9）上线后**降级为「账号档案」**：读路径只取**展示与归属字段**（`name` / `avatarUrl` / `githubId` / 采集口径 `orgId`），其 `github` 指标与 `repoIds` **不再参与任何读路径**（仅作基线快照，供漂移比对 / 审计）。来源：`data/github-accounts.json`（信封 `schemaVersion` **2**；v1 → v2 的变更是 `github` 下新增**必填** `repoIds`，ADR-0017 决策 15）；现测 **40** 条，全部带 `github` 指标与 `repoIds`。
-- 字段：`contributorId`（主键，对齐 GitHub login）、`githubId`（去重/归并键，同时是 P6 认领边的 `accountKey`）、`name`、`orgId`（可空）、`avatarUrl`、`joinedAt`、`description`、`github`（采集回填，类型 `AccountGithubMetrics` = `pullRequests` / `commits` / `issues` / `linesChanged` / `repos` / **`repoIds`**，其中 `repos ≡ repoIds.length`）。⚠️ 记录级**没有** `updatedAt` 字段——这也是 GitHub 侧组织级投影的时间戳改取**事件文件**信封值的原因之一（见 A1）。
+- 状态：✅ 已实现（**纯自动采集产物**，ADR-0023）；自事件明细（P9）上线后**降级为「账号档案」**：读路径只取**展示与归属字段**（`name` / `avatarUrl` / `githubId` / 采集口径 `orgId`），其 `github` 指标与 `repoIds` **不再参与任何读路径**（仅作基线快照，供漂移比对 / 审计）。来源：`data/github-accounts.json`（信封 `schemaVersion` **3**；v1 → v2 新增必填 `repoIds`，ADR-0017 决策 15；v2 → v3 删除 `joinedAt` / `description`，ADR-0023）；现测 **40** 条，全部带 `github` 指标与 `repoIds`，两人工字段均为 0 次出现。
+- 字段：`contributorId`（主键，对齐 GitHub login）、`githubId`（去重/归并键，同时是 P6 认领边的 `accountKey`）、`name`、`orgId`（可空）、`avatarUrl`、`github`（采集写入，类型 `AccountGithubMetrics` = `pullRequests` / `commits` / `issues` / `linesChanged` / `repos` / **`repoIds`**，其中 `repos ≡ repoIds.length`）。⚠️ 记录级**没有** `updatedAt` 字段——这也是 GitHub 侧组织级投影的时间戳改取**事件文件**信封值的原因之一（见 A1）。
 - **档案缺失兜底**：事件里出现、档案里没有的 login 不会丢——派生层用事件 `author` 快照合成档案（`name` 缺失回落 login、`githubId` 缺失归一为 `0`、`orgId` 为 `null`），故新增贡献者**首次采集即可上榜**，无需人工建档；现测该兜底未触发（40 个派生视图全部命中档案）。反之，**有档案但本轮无事件**的账号不进任何出参（派生以事件为准）。
-- 归类：**人工维护字段**（`joinedAt`/`description`，以及人工写入的 `name`/`orgId`）与**采集字段**（`github` 指标、`name`/`avatarUrl`/`orgId` 回填）分离；采集按 `existing.orgId ?? author.orgId`、`existing.name || author.name` 合并（`github-collector.service.ts:610-619`），故**不会覆盖**人工已指定的归属与已填名称。⚠️ 自 ADR-0017 起账号级 `orgId` 降为**采集口径兜底**（每轮按 `aliases.github` → `emailDomains` → `null` 重算），**不再直接决定展示归属**：生效归属 = 认领边派生的 `Person.orgId`（P5）?? 账号级 `orgId` ?? `unattributed`。人工归属请写在 P5 `Person.orgId` + P6 认领边上，改完**下一个请求即生效**，无需重跑采集器。
-- 未实现需补：① `joinedAt`/`description` 无采集来源，需运营手工补；若希望自动获取加入时间，可用其首个贡献时间回填（当前未实现）；② v1 → v2 的存量迁移由一次性脚本 `npm run backfill:github-repo-ids` 完成（从 `.sync-state.json.personRepos` 回填，**已执行**，脚本保留只为可复现）；③ 账号级仍无落盘 `orgSource`（遗留债 5）。
+- 归类：全部字段均为**采集字段**（`name` / `avatarUrl` / `orgId` / `githubId` / `github` 指标）；采集器每轮以本轮采集结果**覆盖旧值**，并显式重建标准字段（不再保留人工字段或未知字段，`github-collector.service.ts` 的 `mergeContributors`；ADR-0023）。⚠️ 自 ADR-0017 起账号级 `orgId` 降为**采集口径兜底**（每轮按 `aliases.github` → `emailDomains` → `null` 重算），**不再直接决定展示归属**：生效归属 = 认领边派生的 `Person.orgId`（P5）?? 账号级 `orgId` ?? `unattributed`。人工归属请写在 P5 `Person.orgId` + P6 认领边上，改完**下一个请求即生效**，无需重跑采集器。
+- 未实现需补：① 原 `joinedAt` / `description` 已删除（ADR-0023；若要自动获取加入时间，可用其首个贡献时间回填，当前未实现）；② v1 → v2 的存量迁移由一次性脚本 `npm run backfill:github-repo-ids` 完成（从 `.sync-state.json.personRepos` 回填，**已执行**，脚本保留只为可复现）；v2 → v3 由 `npm run migrate:github-accounts-v3` 只抬信封（**待部署机执行**）；③ 账号级仍无落盘 `orgSource`（遗留债 5）。
 
 **P3 数据更新时间**
 - 状态：➖ 派生。来源：各文件信封字段 `updatedAt`（及 A5 的聚合最新时间）；由写入方（人工/采集器）落盘时写入。
@@ -424,7 +424,7 @@ GitHub 归属自 ADR-0017（v1.25）起与 Confluence 侧同构，也是**两层
 2. **邮箱域名**：命中 `Organization.emailDomains`（精确匹配优先，其次按 `.域名` 后缀匹配子域，如 `mail.huawei.com` → `huawei.com`）。邮箱信号优先取 **PR 首个提交的作者邮箱**，缺失时退化为账户**公开资料邮箱**；
 3. **独立开发者兜底**：以上均未命中 → 账号级 `orgId = null`，生效归属落伪组织 `unattributed`（`orgSource='unattributed'`）。
 
-补充：邮箱**仅用于内存判定，不写入任何数据文件**（`@users.noreply.github.com` 等自然不命中）；人工在 `github-accounts.json` 已指定的 `orgId` **不会被采集自动覆盖**，但它只是**兜底**——该账号一旦被认领到有归属的自然人，展示归属以认领边为准；多组织配置相同域名时按组织档案顺序取第一个。
+补充：邮箱**仅用于内存判定，不写入任何数据文件**（`@users.noreply.github.com` 等自然不命中）；`github-accounts.json` 的 `orgId` 是纯自动采集口径（ADR-0023，每轮采集重算，v3 起不再支持人工指定），且它只是**兜底**——该账号一旦被认领到有归属的自然人，展示归属以认领边为准；多组织配置相同域名时按组织档案顺序取第一个。
 
 > **生效时机**：改认领边 / 改 `Person.orgId` → **下一个请求即生效**（`JsonRepository` 按文件 mtime 失效缓存，无需重跑采集器或重启进程）；改 `aliases.github` / `emailDomains` → 需重跑 `collect:github`。
 > `Person.orgId`（自然人级归属，P5/P8）**不被采集器改写**，且是展示口径的**唯一真相**；账号级 `Contributor.orgId` 是其缺失时的兜底。二者**不再是「并存、互不覆盖」**——ADR-0017 已取代 ADR-0008 决策 3 在 GitHub 侧的效力。

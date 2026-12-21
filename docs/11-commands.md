@@ -56,7 +56,7 @@ cd apps/api && npm run collect:github     # 进入子包写法
 | `collect:github` / `:full`、`collect:wiki` / `:full` / `:probe` | ✅ 需要 |
 | `collect:github:dev` / `:dev:full`、`collect:wiki:dev` / `:dev:probe` | ❌ 不需要（ts-node） |
 | `collect:github:check`、`collect:wiki:check`、`identity:check`、`person:check` | ✅ 需要（脚本直接加载 `dist/`） |
-| `collect:meetings`、`backfill:github-repo-ids`、`migrate:github-events-v2`、`prune:meeting-claims` | ❌ 不需要（ts-node / 纯 Node） |
+| `collect:meetings`、`backfill:github-repo-ids`、`migrate:github-events-v2`、`migrate:github-accounts-v3`、`prune:meeting-claims` | ❌ 不需要（ts-node / 纯 Node） |
 | `smoke` | 需要**已构建并启动**的 API 服务 |
 
 ---
@@ -97,7 +97,7 @@ cd apps/api && npm run collect:github     # 进入子包写法
 
 | 命令 | 对象 | 期望输出（当前） | 联网 / 令牌 |
 | --- | --- | --- | --- |
-| `npm run collect:github:check` | GitHub 采集写路径 + 落盘结构 + 事件明细 | `76/76 通过` | ❌ 不联网、无需 token |
+| `npm run collect:github:check` | GitHub 采集写路径 + 落盘结构 + 事件明细 + 纯自动覆盖 | `79/79 通过` | ❌ 不联网、无需 token |
 | `npm run collect:wiki:check` | Confluence 选页 / 两维取数 / 归属 / 幂等 / 需求级事实 | `全部通过（91 项）` | ❌ 不联网、无需 token |
 | `npm run identity:check` | 身份认领 / 生效归属 / 候选池 / 花名册 / 区间口径 | `73/73 通过` | ❌ 不联网、无需启动服务 |
 | `npm run person:check` | 个人模式四个 `/api/person-*` 端点 | `66 通过 / 0 失败` | ❌ 不联网、无需启动服务 |
@@ -111,9 +111,10 @@ cd apps/api && npm run collect:github     # 进入子包写法
 | --- | --- | --- |
 | `npm run backfill:github-repo-ids` | `github-accounts.json` v1 → v2：从 `data/.sync-state.json.personRepos` 回填 `repoIds` | **dry-run**（只报告）；`--write` 落盘 |
 | `npm run migrate:github-events-v2` | `github-events.json` 信封 `schemaVersion` 1 → 2（`timestamp` 升必填） | **dry-run**；`--write` 落盘 |
+| `npm run migrate:github-accounts-v3` | `github-accounts.json` 信封 `schemaVersion` 2 → 3（ADR-0023 删除人工字段 `joinedAt` / `description`；任一账号仍含人工字段即退出码 1 拒绝） | **dry-run**；`--write` 落盘 |
 | `npm run prune:meeting-claims` | 删除 `identity-claims.json` 中全部 `source = 'meeting'` 的认领边（例会已移出认领范围，2026-12-18） | **dry-run**（只报告）；`--write` 落盘（先备份 → 原子替换 → 写后自检） |
 
-> 三者均已在现网 `data/` 执行过（`prune:meeting-claims` 于 2026-12-19 在部署机删除 8 条边），保留只为**可复现**与将来重建环境。执行前后状态见 [ADR-0017](./adr/0017-github-effective-attribution-read-time-derivation.md) / [ADR-0018](./adr/0018-time-range-read-time-slicing.md) / 本文 §5.3。
+> `backfill:github-repo-ids` / `migrate:github-events-v2` / `prune:meeting-claims` 已在现网 `data/` 执行过（`prune:meeting-claims` 于 2026-12-19 在部署机删除 8 条边），保留只为**可复现**与将来重建环境；`migrate:github-accounts-v3` 为 ADR-0023 新增，**待部署机执行**（现网实测无人工字段，可直接抬信封）。执行前后状态见 [ADR-0017](./adr/0017-github-effective-attribution-read-time-derivation.md) / [ADR-0018](./adr/0018-time-range-read-time-slicing.md) / [ADR-0023](./adr/0023-github-accounts-pure-auto.md) / 本文 §5.3、§5.4。
 
 ### 2.5 部署相关
 
@@ -164,6 +165,7 @@ npm run collect:wiki:check -w @openan/api
 npm run collect:meetings -w @openan/api
 npm run backfill:github-repo-ids -w @openan/api
 npm run migrate:github-events-v2 -w @openan/api
+npm run migrate:github-accounts-v3 -w @openan/api
 npm run prune:meeting-claims -w @openan/api   # 默认 dry-run；加 -- --write 落盘（仅部署机）
 npm run identity:check -w @openan/api
 npm run person:check -w @openan/api
@@ -241,7 +243,7 @@ npm run collect:meetings -w @openan/api -- --source=data/source/meetings.xlsx --
 
 | 脚本 | 覆盖重点 |
 | --- | --- |
-| `scripts/collector-check.mjs` | 全量替换 / 增量叠加 / 幂等 / 伪组织补齐 / 邮箱域名归属 / 事件落盘与 D1 恒等式 / Bot 无作者 / **缺时间戳整条拒绝**；并 `import` 编译产物校验器做**写读一致性**（含负向对照） |
+| `scripts/collector-check.mjs` | 全量替换 / 增量叠加 / 幂等 / 伪组织补齐 / 邮箱域名归属 / 事件落盘与 D1 恒等式 / Bot 无作者 / **缺时间戳整条拒绝** / **纯自动采集（旧值被采集覆盖、人工字段不保留）**；并 `import` 编译产物校验器做**写读一致性**（含负向对照） |
 | `scripts/confluence-check.mjs` | 结构选页（标题 + 祖先链）/ 两个取数口径 / 四条归属路径 / 展示名兜底顺序 / 幂等 / 空值中止 / 需求级事实恒等式 |
 | `scripts/identity-check.mjs` | slug 生成 / 跨文件顺序 / 删除级联 / 候选池降级 / 组织花名册派生 / 令牌守卫 / **区间口径**（半开边界、同引用、同区间恒等式） |
 | `scripts/person-check.mjs` | 画像恒等 / 半开边界 / 多认领 / 组织兜底 / 事件明细排序与截断 / URL 读时派生 / 需求事实**缺失降级** / 候选池 |
@@ -288,7 +290,7 @@ npm run start -w @openan/api     # 启动日志中查看自检清单 / WARN / ER
 
 ## 5. 一次性迁移详解
 
-三个脚本遵循同一套安全设计：**默认 dry-run**、`--write` 才落盘、临时文件 + rename 原子切换、幂等；前两个保留信封 `updatedAt` 原样，`prune:meeting-claims` 则按 `JsonRepository` 的写盘语义把 `updatedAt` 刷成当前时刻（与在控制台逐条解除认领一致）。
+以上脚本遵循同一套安全设计：**默认 dry-run**、`--write` 才落盘、临时文件 + rename 原子切换、幂等；前两个保留信封 `updatedAt` 原样，`prune:meeting-claims` 则按 `JsonRepository` 的写盘语义把 `updatedAt` 刷成当前时刻（与在控制台逐条解除认领一致）。
 
 ### 5.1 `backfill:github-repo-ids`
 
@@ -325,6 +327,18 @@ npm run prune:meeting-claims -w @openan/api -- --write # 落盘
 - 幂等：已无 meeting 边时报告 0 条并直接退出，不写盘、不产生备份。
 - ⚠️ **只能在部署机执行**（`10` §2 唯一写入者）。可选参数：`--data-dir=`（默认 `<仓库根>/data` 或 `DATA_DIR`）、`--backup-dir=`（默认 `<仓库根>/../backups/manual` 或 `BACKUP_DIR`）。
 
+### 5.4 `migrate:github-accounts-v3`
+
+```bash
+npm run migrate:github-accounts-v3 -w @openan/api            # 只报告
+npm run migrate:github-accounts-v3 -w @openan/api -- --write # 落盘
+```
+
+- **只抬信封 `schemaVersion` 2 → 3，记录逐条不动**（ADR-0023：删除 `joinedAt` / `description` 人工字段）。
+- 任一账号仍含 `joinedAt` / `description` → **退出码 1 拒绝写盘**（不静默丢弃可能的人工数据）；先在部署机确认处理后再迁移，或改跑 `collect:github:full` 重建。
+- 支持 `DATA_DIR`（与正文其他脚本一致地默认 `<仓库根>/data`）；临时文件 + rename 原子切换、`updatedAt` 原样保留、幂等。
+- ⚠️ **只能在部署机执行**（`data/` 不入 git）；开发机只可用临时 `DATA_DIR` 做 dry-run 验证。
+
 ---
 
 ## 6. 常用组合
@@ -334,7 +348,7 @@ npm run prune:meeting-claims -w @openan/api -- --write # 落盘
 ```bash
 npm install
 npm run build
-npm run collect:github:check -w @openan/api   # 76/76
+npm run collect:github:check -w @openan/api   # 79/79
 npm run collect:wiki:check -w @openan/api     # 91 项
 npm run identity:check -w @openan/api         # 73/73
 npm run person:check -w @openan/api           # 66 项
@@ -388,6 +402,7 @@ npm run smoke -w @openan/api                  # 需已启动 API
 | `smoke` | `apps/api/scripts/smoke.mjs` | 05 §7 验收、04 §5 |
 | `backfill:github-repo-ids` | `apps/api/scripts/backfill-github-repo-ids.mjs` | 04 §1.1、05 §4、07 P2、ADR-0017 决策 15 |
 | `migrate:github-events-v2` | `apps/api/scripts/bump-github-events-schema.mjs` | 04 §1.1、06、07 P9、ADR-0018 决策 4 |
+| `migrate:github-accounts-v3` | `apps/api/scripts/bump-github-accounts-schema.mjs` | 04 §1.1、07 P2、10 §2/§4、ADR-0023 |
 | `prune:meeting-claims` | `apps/api/scripts/prune-meeting-claims.mjs` | 04 §3.10 / §5.3.11 / §5.3.14 ④、07 §2.5 P6、10 §2 / §4 |
 
 > `apps/api/scripts/confluence-probe.mjs` 已于 2026-09-28 废弃（文件头注明），未挂 npm script，**不要使用**；日常口径核对请用 `collect:wiki:probe`。

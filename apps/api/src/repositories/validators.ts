@@ -194,8 +194,6 @@ export function isContributor(value: unknown): value is Contributor {
     isString(value.name) &&
     isNullableString(value.orgId) &&
     isNullableString(value.avatarUrl) &&
-    isNullableString(value.joinedAt) &&
-    isNullableString(value.description) &&
     (value.github === undefined || isGithubMetrics(value.github))
   );
 }

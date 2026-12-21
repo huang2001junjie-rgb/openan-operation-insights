@@ -454,7 +454,7 @@ export interface JsonRepository<T> {
 | `data/home.json` | `HomeSummary`（首页指标 + `nextSummitId`；**无** `externalDeveloperCount`） | 极低 | 1 条记录 | ✅ `HOME_METRIC_PORT` |
 | `data/organizations.json` | `Organization[]` | 低 | 数十条（现 14） | ✅ `ORGANIZATION_PORT` + 派生的桶全集 |
 | **`data/github-events.json`** | `GithubContributionEvent[]`（事件明细，**GitHub 侧唯一原子事实**；`schemaVersion` **1**） | 每轮采集追加 / 全量替换 | 现 798 条（618 PR + 180 Issue），随时间线性增长 | ✅ 账号级 / 组织级 / 仓库级三段全部派生自它 |
-| `data/github-accounts.json` | `GithubAccount[]`（**账号档案**：展示名 / 头像 / `githubId` / 采集口径 `orgId` + 指标快照） | 低 | 数十条（现 40） | 🟡 只取展示与归属字段；`github` 指标与 `repoIds` 是**基线快照**（见 06 §2） |
+| `data/github-accounts.json` | `Contributor[]`（**纯自动采集的账号档案**：展示名 / 头像 / `githubId` / 采集口径 `orgId` + 指标快照；`schemaVersion` **3**，ADR-0023） | 低 | 数十条（现 40） | 🟡 只取展示与归属字段；`github` 指标与 `repoIds` 是**基线快照**（见 06 §2） |
 | `data/github-organizations.json` | `OrganizationContribution[]`（**基线快照**） | 低（阶段三为定时采集） | 现 4 桶 | ⛔ **接口不读**（ADR-0017 后读路径改事件派生） |
 | `data/confluence-accounts.json` | `ConfluenceAccount[]` | 低 | 现 23 条 | ✅ `WIKI_PORT` / `CONFLUENCE_ACCOUNT_PORT` 派生源 |
 | **`data/confluence-requirements.json`** | `ConfluenceRequirementEvent[]`（**需求行级原子事实**，ADR-0021；`schemaVersion` **1**，幂等键 `pageId+rowIndex+accountId`） | 低（与 `collect:wiki` 同轮） | 数十～数百 | ✅ 唯一读路径 `PersonInsightService` 需求明细（04 §5.3.21）；**缺失 = 「待采集」**（读侧降级空数组 + `updatedAt=null`，非 `50001`） |
