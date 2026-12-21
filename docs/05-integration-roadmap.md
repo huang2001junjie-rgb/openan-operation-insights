@@ -358,7 +358,7 @@ flowchart LR
 }
 ```
 
-> ⚠️ 上面是**示意**，真实文件还含 `orgRepos` / `personRepos`（仓库全名集合）等增量游标。自 ADR-0017 决策 15 起二者语义分化：`personRepos` 降级为**审计 / 一次性回填来源**——账号级仓库集合改由业务文件 `github.repoIds`（`github-accounts.json` `schemaVersion` **3**，ADR-0023 删除人工字段后版本升 3；`repoIds` 自 v2 起存在）**自持**，增量基线由 `buildContributorSeed` 直接从中恢复，不再读状态文件（故删掉本文件只触发全量采集，**不会**让个人 `repos` 退化）；回填脚本 `npm run backfill:github-repo-ids` 正是读 `personRepos` 把 v1 存量补齐的。`orgRepos` 未变，仍是组织维度增量并集的唯一来源（`github-organizations.json` 只存计数，集合缺失时退化到 `repoFloor`）。
+> ⚠️ 上面是**示意**，真实文件还含 `orgRepos` / `personRepos`（仓库全名集合）等增量游标。自 ADR-0017 决策 15 起二者语义分化：`personRepos` 降级为**审计 / 一次性回填来源**——账号级仓库集合改由业务文件 `github.repoIds`（`github-accounts.json` `schemaVersion` **3**，ADR-0023 删除人工字段后版本升 3；`repoIds` 自 v2 起存在）**自持**，增量基线由 `buildContributorSeed` 直接从中恢复，不再读状态文件（故删掉本文件只触发全量采集，**不会**让个人 `repos` 退化）；回填脚本 `npm run backfill:github-repo-ids`（脚本已执行并移除） 正是读 `personRepos` 把 v1 存量补齐的。`orgRepos` 未变，仍是组织维度增量并集的唯一来源（`github-organizations.json` 只存计数，集合缺失时退化到 `repoFloor`）。
 
 **Confluence：独立文件 `data/.sync-state.confluence.json`（ADR-0009）**
 

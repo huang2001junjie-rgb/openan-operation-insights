@@ -76,7 +76,7 @@ GitHub 侧派生会记 WARN（未知 `orgId`、同一账号多条认领边），
 
 > ⚠️ **[ADR-0018](./adr/0018-time-range-read-time-slicing.md) 把这条风险的触发面又扩大了一格**：`github-events.json` 的期望 `schemaVersion` 由 **1** 抬到 **2**（`timestamp` 由可空升为必填）。任何仍是 v1 的存量文件会被 `JsonRepository` 直接判废 ⇒ **所有** GitHub 派生端点 `50001`、首页与组织页整页空白——**爆炸半径与本条完全相同**，而且这次是**版本升级必然触发**、不是脏数据偶发。
 >
-> 缓解已就位：① 一次性迁移脚本 `apps/api/scripts/bump-github-events-schema.mjs`（`npm run migrate:github-events-v2 -w @openan/api`，默认 **dry-run**，加 `--write` 落盘）只抬信封版本、**记录逐条不动**；② 存量 798 条实测 `timestamp` **无一为 `null`**，故迁移是安全的；③ 迁移脚本**刻意不校验记录**——若真有缺失值，抬版本后由读侧 fail-fast 暴露，届时重跑 `collect:github:full`（采集期会整条拒绝缺时间的记录 + `WARN` + 游标 `untimedEvents` 计数）。
+> 缓解已就位：① 一次性迁移脚本 `apps/api/scripts/bump-github-events-schema.mjs`（脚本已执行并移除）（`npm run migrate:github-events-v2 -w @openan/api`，默认 **dry-run**，加 `--write` 落盘）只抬信封版本、**记录逐条不动**；② 存量 798 条实测 `timestamp` **无一为 `null`**，故迁移是安全的；③ 迁移脚本**刻意不校验记录**——若真有缺失值，抬版本后由读侧 fail-fast 暴露，届时重跑 `collect:github:full`（采集期会整条拒绝缺时间的记录 + `WARN` + 游标 `untimedEvents` 计数）。
 >
 > ⚠️ 但**放大因子 2 仍未解**：迁移脚本只能修「信封版本」这一类问题，修不了**记录级**脏数据（增量按幂等键跳过已存在事件）。它算是「离线修复命令」的一个**特例实现**，不是通用方案——通用方案仍见下方处置建议。
 

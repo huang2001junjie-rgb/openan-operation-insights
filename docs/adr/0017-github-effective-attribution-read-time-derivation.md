@@ -1,5 +1,7 @@
 # ADR-0017：GitHub 侧生效归属改为读时派生（认领优先，与 Confluence 侧同构）
 
+> **修订（2026-12-21）**：本 ADR 决策 15 的一次性回填工具 `backfill-github-repo-ids.mjs`（`npm run backfill:github-repo-ids`）**已在部署机执行完毕，脚本与 npm script 已从仓库移除**（见 `README §9` v1.54）。决策与口径不变；若将来要在 v1 数据上重建环境，须按本文决策 15 的描述重新实现回填。
+
 - **状态**：✅ 已接受（2026-10-28）— **取代 [ADR-0008](./0008-org-person-data-grain-and-attribution.md) 决策 3 在 GitHub 侧的效力**（「采集口径与人工归属并存、互不覆盖、展示不受人工影响」对 GitHub 不再适用）；**结清 [ADR-0010](./0010-claim-overrides-confluence-display-attribution.md) 遗留技术债 1**；**修订 [ADR-0016](./0016-org-card-display-order-and-raw-metrics.md) 决策 3 的 GitHub 归属分组口径**（`orgId ?? 'unattributed'` → `effectiveOrgId`）。ADR-0008 的双粒度结论、ADR-0016 的其余决策、ADR-0010 的 Confluence 口径**继续有效**。**同日追加决策 15**：账号级 `github` 新增必填 `repoIds`、`github-accounts.json` `schemaVersion` **1 → 2**、组织级 `repos` 改取并集——**推翻本 ADR 决策 2 的「组织级落盘文件本轮不重构结构」与「不变」小节里「`github-accounts.json` `schemaVersion` 不动」那句**（下文均已就地修正）。
 - **日期**：2026-10-28（决策 1–14）／2026-10-28（决策 15，代码落地后复核追加）
 - **关联文档**：04 §1.1 / §3.2 / §3.4 / §3.6 / §3.7 / §4.3 / §5.3.1 / §5.3.2 / §5.3.3 / §5.3.8 / §6.1.1；07 §2.1 H2 / H6、§2.2 P1 / A1、§3.2 / §3.3 / §3.4、§4；02 §3 / §4；05（离线自检数字：GitHub 46 → 50、身份 38 → 50）；06；README §5 术语表（独立开发者 / 贡献者 / 代码贡献量）+ §7 运营行动清单第 4 项 + §9 版本记录 v1.25（版本记录原挂在 §8 末尾，本轮提升为独立的 §9）；ADR-0014 头部修订段；`apps/api/scripts/backfill-github-repo-ids.mjs`（决策 15 的一次性迁移工具，`npm run backfill:github-repo-ids`）；`CONTEXT.md`（归属 / 生效归属 / 独立开发者 / 原子事实与派生投影 / 读时派生 / 全覆盖派生 / 双写 / 基线快照）；ADR-0003 / 0004 / 0008 / 0010 / 0011 / 0016
