@@ -520,7 +520,7 @@ erDiagram
 
 | 字段 | 类型 | 说明 |
 | --- | --- | --- |
-| `repos` | `RepoReleaseSummary[]` | 仅含**有 Release** 的组件（`releaseCount > 0`），按 `latest.publishedAt` 倒序；`RepoReleaseSummary = { repoId, releaseCount, latest: { tag, name, publishedAt, url } }`，`latest` 取该仓库 `publishedAt` 最新一条 |
+| `repos` | `RepoReleaseSummary[]` | 仅含**有 Release** 的组件（`releaseCount > 0`），按 `latest.publishedAt` 倒序；`RepoReleaseSummary = { repoId, releaseCount, latest, releases }`（ADR-0024）——`latest` 取该仓库 `publishedAt` 最新一条；`releases` 为该组件**全部版本历史**（`RepoReleaseRef = { tag, name, publishedAt, url }`），恒按 `publishedAt` 倒序（最新在前），且 `latest ≡ releases[0]`、`releaseCount ≡ releases.length` 由派生函数形状保证 |
 | `totalInScope` | number | 采集范围内仓库总数 = `repositories.length` |
 | `reposWithoutReleases` | `string[]` | 无 Release 的仓库（repoId 升序）——页面「仅列出有 Release 的组件」的声明行数据 |
 | `recent90dCount` | number | 近 90 天发布次数：「自今起 N 天」同口径（窗口左边界 = 今天零点 UTC − 89 天，宽松含边界当天） |
@@ -1913,7 +1913,7 @@ erDiagram
 
 #### 5.3.18 `GET /api/repo-releases` —— 组件版本发布
 
-**语义**：版本发布页（`/releases`，ADR-0019）的唯一数据源。汇总采集范围内各 GitHub 仓库的 **Release 发布情况**：每个组件的最新版本 / 累计次数 / 最近发布时间 + 全社区口径（有 Release 组件占比、近 90 天次数、最近一次发布、平均发布周期）。⚠️ **不落盘、不新增派生文件**：结果完全由 `github-releases.json`（3.13 / 3.14）读时派生（`JsonRepoReleaseProvider`）。
+**语义**：版本发布页（`/releases`，ADR-0019）的唯一数据源。汇总采集范围内各 GitHub 仓库的 **Release 发布情况**：每个组件的最新版本 / 累计次数 / 最近发布时间 + 该组件**全部版本历史**（ADR-0024，明细表行内展开的取数面）+ 全社区口径（有 Release 组件占比、近 90 天次数、最近一次发布、平均发布周期）。⚠️ **不落盘、不新增派生文件**：结果完全由 `github-releases.json`（3.13 / 3.14）读时派生（`JsonRepoReleaseProvider`）。
 
 **请求参数（Query）**：无（页面无筛选需求；排序 / 搜索由前端在已获取数据上本地完成，同 5.1「排序」约定）。
 
@@ -1921,7 +1921,7 @@ erDiagram
 
 | 字段 | 类型 | 说明 |
 | --- | --- | --- |
-| `repos` | `RepoReleaseSummary[]` | 仅含**有 Release** 的组件（`releaseCount > 0`），按 `latest.publishedAt` 倒序（同值 `repoId` 升序）。页面「组件发布明细」表只消费它 |
+| `repos` | `RepoReleaseSummary[]` | 仅含**有 Release** 的组件（`releaseCount > 0`），按 `latest.publishedAt` 倒序（同值 `repoId` 升序）；每条含 `releases`（该组件全部版本历史，恒按 `publishedAt` 倒序，ADR-0024）。页面「组件发布明细」表只消费它 |
 | `totalInScope` | number | 采集范围内仓库总数 |
 | `reposWithoutReleases` | `string[]` | 无 Release 的仓库（升序）——页面表尾声明行（「其余 N 个仓库暂无 Release：…」）数据 |
 | `recent90dCount` | number | 近 90 天发布次数（「自今起 N 天」同口径） |
@@ -1932,6 +1932,7 @@ erDiagram
 > **口径说明**：
 >
 > - 「最新版本」按 `publishedAt` **最新**取，**不按 tag 名字符串排序**（跨仓库命名不规范，semver 排序不可靠）；tag 原样展示；
+> - 版本历史 `releases` 恒按 `publishedAt` **倒序**（最新在前），与 `latest` / `releaseCount` 同一次排序派生（`latest ≡ releases[0]`、`releaseCount ≡ releases.length`，ADR-0024）；prerelease 不标注（落盘无该字段，ADR-0024 决策 5）；
 > - 「距今天数 / 天前」由前端按服务器下发的 `publishedAt` 以整日口径现算（与 `daysUntil` 同思路）；
 > - 仅统计 **非 draft** Release（draft 采集期即过滤）；prerelease 不剔除（GitHub 语义上是正式发布的预发版本，次数照计）；
 > - 平均发布周期需某组件 ≥2 次发布才可计算，否则该组件不参与平均、全社区无合格组件时为 `null`。
@@ -2069,6 +2070,7 @@ erDiagram
 | `RepoContribution.repoId` | 组织 / 自然人主键 | **仓库全名** `owner/repo`（即事件的 `repository`），不是档案 slug，不可拿它查组织档案（见 §5.3.17） |
 | `RepoReleasesData.repos` | 采集范围内全部组件 | **仅含有 Release** 的组件（`releaseCount > 0`）；无 Release 仓库在 `reposWithoutReleases` 声明。分母 `totalInScope` 由文件的 `repositories` 清单提供，**不能由 releases 反推**（见 §3.14 / §5.3.18） |
 | `RepoReleaseSummary.latest` | tag 名最大的版本 | **publishedAt 最新**的版本——跨仓库命名不规范，禁止按 tag 字符串排序（见 §3.15） |
+| `RepoReleaseSummary.releases` | 仅最新一条 / 需要二次请求 | 该组件**全部版本历史**，恒按 `publishedAt` 倒序，随汇总出参一次下发（ADR-0024）；`latest ≡ releases[0]`、`releaseCount ≡ releases.length` |
 | `github-events.json` 不存在 | 数据为空 / 故障 | 首次 `collect:github:full` 之前的**预期状态**：启动自检只 WARN 不阻断，GitHub 侧**全部**派生端点（首页汇总 / 组织列表 / 组织贡献 / 个人排行 / 仓库维度）返回 `50001`（见 §1.1 / §3.12） |
 | `effectiveOrgId` | 恒等于落盘 `orgId` / 仅 Confluence 侧有 | 认领边派生的 `Person.orgId` **优先**；未认领才回落到落盘 `orgId` / 伪组织 `unattributed`。**GitHub（ADR-0017）与 Confluence（ADR-0010）两侧同构**，共用 `common/effective-org.ts` 的兜底链语义；改认领后下一个请求即生效（`JsonRepository` 按 mtime 失效缓存） |
 | `ConfluenceAccount.orgSource` | 只可能是 `'claim'` | 落盘仅 `'alias' \| 'space' \| 'unattributed'`；`'claim'` 只出现在接口出参（读时覆写） |

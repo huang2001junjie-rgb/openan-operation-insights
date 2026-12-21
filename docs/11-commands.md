@@ -55,7 +55,7 @@ cd apps/api && npm run collect:github     # 进入子包写法
 | --- | --- |
 | `collect:github` / `:full`、`collect:wiki` / `:full` / `:probe` | ✅ 需要 |
 | `collect:github:dev` / `:dev:full`、`collect:wiki:dev` / `:dev:probe` | ❌ 不需要（ts-node） |
-| `collect:github:check`、`collect:wiki:check`、`identity:check`、`person:check` | ✅ 需要（脚本直接加载 `dist/`） |
+| `collect:github:check`、`collect:wiki:check`、`identity:check`、`person:check`、`release:check` | ✅ 需要（脚本直接加载 `dist/`） |
 | `collect:meetings`、`migrate:github-accounts-v3` | ❌ 不需要（ts-node / 纯 Node） |
 | `smoke` | 需要**已构建并启动**的 API 服务 |
 
@@ -101,9 +101,10 @@ cd apps/api && npm run collect:github     # 进入子包写法
 | `npm run collect:wiki:check` | Confluence 选页 / 两维取数 / 归属 / 幂等 / 需求级事实 | `全部通过（91 项）` | ❌ 不联网、无需 token |
 | `npm run identity:check` | 身份认领 / 生效归属 / 候选池 / 花名册 / 区间口径 | `73/73 通过` | ❌ 不联网、无需启动服务 |
 | `npm run person:check` | 个人模式四个 `/api/person-*` 端点 | `66 通过 / 0 失败` | ❌ 不联网、无需启动服务 |
+| `npm run release:check` | 版本发布读侧派生：汇总口径 / 版本历史倒序 / `latest ≡ releases[0]` / 发布周期 | `14 通过 / 0 失败` | ❌ 不联网、无需启动服务 |
 | `npm run smoke` | 运行中服务的核心端点与响应信封 | `26/26` | ✅ 需先启动 API（可不含外网） |
 
-> ⚠️ 四个 `*:check` 脚本都会把合成种子复制到**系统临时目录**运行，结束前逐字节核对仓库真实 `data/` 未被改动；断言总数**以脚本尾部输出为准**，本篇数字随断言增删而更新（变更历史见 [05 §5.4](./05-integration-roadmap.md)）。
+> ⚠️ 五个 `*:check` 脚本都会把合成种子复制到**系统临时目录**运行，结束前逐字节核对仓库真实 `data/` 未被改动；断言总数**以脚本尾部输出为准**，本篇数字随断言增删而更新（变更历史见 [05 §5.4](./05-integration-roadmap.md)）。
 
 ### 2.4 一次性迁移 / 回填
 
@@ -235,7 +236,7 @@ npm run collect:meetings -w @openan/api -- --source=data/source/meetings.xlsx --
 
 ## 4. 校验命令详解
 
-### 4.1 四个离线自检（无需网络 / 无需 token）
+### 4.1 五个离线自检（无需网络 / 无需 token）
 
 | 脚本 | 覆盖重点 |
 | --- | --- |
@@ -243,6 +244,7 @@ npm run collect:meetings -w @openan/api -- --source=data/source/meetings.xlsx --
 | `scripts/confluence-check.mjs` | 结构选页（标题 + 祖先链）/ 两个取数口径 / 四条归属路径 / 展示名兜底顺序 / 幂等 / 空值中止 / 需求级事实恒等式 |
 | `scripts/identity-check.mjs` | slug 生成 / 跨文件顺序 / 删除级联 / 候选池降级 / 组织花名册派生 / 令牌守卫 / **区间口径**（半开边界、同引用、同区间恒等式） |
 | `scripts/person-check.mjs` | 画像恒等 / 半开边界 / 多认领 / 组织兜底 / 事件明细排序与截断 / URL 读时派生 / 需求事实**缺失降级** / 候选池 |
+| `scripts/release-check.mjs` | Release 汇总口径（`totalInScope = repositories.length`）/ 版本历史倒序 / `latest ≡ releases[0]` / 发布周期派生 / 仓库查找与字母序 |
 
 ```bash
 npm run build -w @openan/api
@@ -250,6 +252,7 @@ npm run collect:github:check -w @openan/api
 npm run collect:wiki:check -w @openan/api
 npm run identity:check -w @openan/api
 npm run person:check -w @openan/api
+npm run release:check -w @openan/api
 ```
 
 > 任脚本以**非 0 退出**即失败；先看尾部 `FAIL` 行定位场景，再按 [05 §5.4](./05-integration-roadmap.md) 的场景清单排查。
@@ -315,6 +318,7 @@ npm run collect:github:check -w @openan/api   # 79/79
 npm run collect:wiki:check -w @openan/api     # 91 项
 npm run identity:check -w @openan/api         # 73/73
 npm run person:check -w @openan/api           # 66 项
+npm run release:check -w @openan/api          # 14 项
 npm run collect:github -w @openan/api         # 无游标 → 自动全量
 npm run collect:wiki -w @openan/api           # 恒全量
 npm run collect:meetings -w @openan/api       # 台账有更新时
@@ -336,6 +340,7 @@ npm run collect:github:check -w @openan/api
 npm run collect:wiki:check -w @openan/api
 npm run identity:check -w @openan/api
 npm run person:check -w @openan/api
+npm run release:check -w @openan/api
 npm run smoke -w @openan/api                  # 需已启动 API
 ```
 
@@ -362,6 +367,7 @@ npm run smoke -w @openan/api                  # 需已启动 API
 | `collect:meetings` | `apps/api/scripts/import-meetings.ts` | 05 §10、07 M1、ADR-0005 / 0022 |
 | `identity:check` | `apps/api/scripts/identity-check.mjs` | 05 §5.4、04 §5.3.10～15、ADR-0017 / 0018 |
 | `person:check` | `apps/api/scripts/person-check.mjs` | 05 §5.4、ADR-0020 / 0021 |
+| `release:check` | `apps/api/scripts/release-check.mjs` | 04 §5.3.18、07 §2.6、ADR-0019 / 0024 |
 | `smoke` | `apps/api/scripts/smoke.mjs` | 05 §7 验收、04 §5 |
 | `migrate:github-accounts-v3` | `apps/api/scripts/bump-github-accounts-schema.mjs` | 04 §1.1、07 P2、10 §2/§4、ADR-0023 |
 

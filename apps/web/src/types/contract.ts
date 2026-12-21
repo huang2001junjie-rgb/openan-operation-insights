@@ -125,21 +125,26 @@ export interface RepoContribution {
   updatedAt: string;
 }
 
-/** 单组件发布摘要（GET /api/repo-releases，ADR-0019） */
+/** 单条 Release 引用（GET /api/repo-releases 出参形状，ADR-0024） */
+export interface RepoReleaseRef {
+  /** tag 名，原样展示（如 `v2.1.0`） */
+  tag: string;
+  /** 发布名称；与 tag 不同时仅作参考展示 */
+  name: string;
+  publishedAt: string;
+  url: string;
+}
+
+/** 单组件发布摘要（GET /api/repo-releases，ADR-0019 / 历史明细 ADR-0024） */
 export interface RepoReleaseSummary {
   /** owner/repo 全名 */
   repoId: string;
   /** 累计发布次数 */
   releaseCount: number;
   /** 最近一次发布（按 publishedAt 最新，不按 tag 名排序） */
-  latest: {
-    /** tag 名，原样展示（如 `v2.1.0`） */
-    tag: string;
-    /** 发布名称；与 tag 不同时仅作参考展示 */
-    name: string;
-    publishedAt: string;
-    url: string;
-  };
+  latest: RepoReleaseRef;
+  /** 该组件全部版本历史，恒按 publishedAt 倒序（最新在前），供行内展开浏览 */
+  releases: RepoReleaseRef[];
 }
 
 /** 版本发布页数据（ADR-0019）；前端展示一律中文，无 i18n */

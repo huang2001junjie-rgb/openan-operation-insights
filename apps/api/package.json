@@ -23,6 +23,7 @@
     "migrate:github-accounts-v3": "node scripts/bump-github-accounts-schema.mjs",
     "identity:check": "node scripts/identity-check.mjs",
     "person:check": "node scripts/person-check.mjs",
+    "release:check": "node scripts/release-check.mjs",
     "smoke": "node scripts/smoke.mjs"
   },
   "dependencies": {

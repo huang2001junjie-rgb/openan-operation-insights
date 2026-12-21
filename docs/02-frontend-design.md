@@ -32,8 +32,9 @@
 | 路径 | 页面组件 | 导航名称 | 说明 |
 | --- | --- | --- | --- |
 | `/` | `HomePage` | 首页 | Hero 大字区 + 关键指标条 + 下一次峰会横条 + 贡献组织墙（v1.30 改版） |
+| `/global` | `GlobalPage` | 全球视角 | 世界地图三模式（合作伙伴 / 局点 / 参会）：合作伙伴点位由首页贡献组织（`useContributingOrganizations`）按 orgId 映射到固定城市坐标，局点 / 参会为静态点位表；地图用 echarts `GeoComponent` + `MapChart` 渲染 |
 | `/activity` | `ActivityPage` | 社区活跃度情况 | 个人贡献排行 + 组织贡献分布 + 明细表 |
-| `/releases` | `ReleasesPage` | 版本发布 | 汇总指标卡（有 Release 组件占比 / 近 90 天发布 / 最近发布 / 平均发布周期）+ 组件发布明细表（ADR-0019） |
+| `/releases` | `ReleasesPage` | 版本发布 | 汇总指标卡（有 Release 组件占比 / 近 90 天发布 / 最近发布 / 平均发布周期）+ 组件发布明细表（搜索 / 排序 / 合计行 / 声明行；行内展开浏览各组件全部版本历史，ADR-0019 / ADR-0024） |
 | `/summits` | `SummitsPage` | 社区参展 | 时间线 + 峰会详情表格 |
 | `/meetings` | `MeetingsPage` | 例会参会情况 | 例会参会矩阵（人 × 日期） |
 | `/admin/identity` | `IdentityConsolePage` | 身份匹配 | 双模式控制台（组织↔开发者 / 自然人↔账号），支持 `?source=` 预选候选池分组 |

@@ -413,6 +413,7 @@ npm run collect:github:check -w @openan/api # GitHub，期望输出：76/76 通�
 npm run collect:wiki:check -w @openan/api   # Confluence，期望输出：全部通过（91 项，含需求级事实）
 npm run identity:check -w @openan/api       # 身份 / 认领 / 生效归属 / 区间口径，期望输出：73/73 通过
 npm run person:check -w @openan/api         # 个人模式端点，期望输出：全部通过（66 项）
+npm run release:check -w @openan/api        # 版本发布读侧派生，期望输出：全部通过（14 项）
 ```
 
 > ⚠️ 期望数字随断言增删而变（ADR-0017 落地后 GitHub 由 46 → 50、身份由 38 → 50；仓库维度 / 事件明细落地后 GitHub 50 → 63、补 Bot 作者与校验器断言后 63 → 70、身份 50 → 58；**ADR-0018 区间口径落地后 GitHub 70 → `76`（新增场景 [8] 缺时间戳整条拒绝）、身份 58 → `68`（新增场景 [7] 区间口径）**；Confluence 仍 73；**ADR-0021 需求级事实落地后 Confluence 73 → `91`（新增场景：需求行事实 / 幂等折叠 / 恒等自检 / 排序 / release 解析），并新增 `person:check` 个人模式校验（`66` 项）**；**v1.41 仓库表 `orgIds` 生效后身份 68 → `71`（新增 3 项：无 orgIds 三段恒等 / orgIds 收窄后与组织级一致 / 行数随组织收缩）；v1.50 例会移出认领范围后身份 71 → `73`**；**ADR-0023 纯自动采集落地后 GitHub 76 → `79`（新增场景 [9] 旧值/人工字段被采集覆盖，3 项）**）。数字对不上时先看脚本尾部的 FAIL 行，别只改文档。
@@ -447,6 +448,8 @@ npm run person:check -w @openan/api         # 个人模式端点，期望输出�
 - **归属口径**：`orgSource: 'person' | 'account'`、未归属伪组织 `orgName=null`、生效归属回落；
 - **明细**：事件 `url` 读时派生、截断 + `truncated`、需求事实 `release=null` 显式给出、baseUrl 未配置时 `url` 空串；
 - **降级**：`confluence-requirements.json` 缺失 → 空数组 + `updatedAt=null`（待采集，非 500）；候选池含未认领 / 多认领账号、GitHub 认领 `githubId→login` 读时映射。
+
+**版本发布自检**（`scripts/release-check.mjs`，`npm run release:check`，**14 项断言**，ADR-0019 / 0024）：以 `JsonRepository` + `JsonRepoReleaseProvider` 的读时派生跑临时 `DATA_DIR`（不联网、不改真实 `data/`），覆盖汇总口径（`totalInScope = repositories.length`）、版本历史按 `publishedAt` 倒序、`latest ≡ releases[0]` 与 `releaseCount ≡ releases.length` 的形状恒等、发布周期派生、仓库查找与字母序。
 
 ---
 

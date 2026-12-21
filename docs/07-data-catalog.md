@@ -393,9 +393,9 @@ flowchart LR
 
 **A10 组件版本发布**
 - 状态：✅ 已实现（**读时派生、不落盘**，ADR-0019）。来源：**Release 原子事实** `data/github-releases.json`（P10）；由 `JsonRepoReleaseProvider`（`REPO_RELEASE_PORT`）派生；接口 `GET /api/repo-releases`（04 §5.3.18，位于 **release 模块**）。⚠️ 与 A1 / A2 / A9 **不共享** `deriveGithubFromEvents`——Release 是独立事实族。
-- 口径：`repos` **仅含有 Release** 的组件（`releaseCount > 0`，按 `latest.publishedAt` 倒序）；「最新版本」按 `publishedAt` **最新**取、**不按 tag 字符串排序**；近 90 天计数沿用 A6「自今起 N 天」窗口；平均发布周期 = 各组件内部发布间隔均值、按**组件等权**平均（无组件 ≥2 次发布时为 `null`）；无 Release 仓库在 `reposWithoutReleases` 声明（页面表尾「其余 N 个仓库暂无 Release：…」）。
-- 前端：`ReleasesPage`（4 张 StatCard：有 Release 组件 x/y、近 90 天发布、最近一次发布（天前）、平均发布周期）+ `RepoReleaseTable`（搜索 / 排序 / 合计行 / 声明行）；导航「版本发布」位于「社区活跃度」后。
-- 未实现需补：① 站内 Release 历史时间线 / 展开视图（数据已全量落盘，加视图即可）；② 按组织归属统计发布（需 join P6 生效归属，与 P10 的 `repository` 维度组合）。
+- 口径：`repos` **仅含有 Release** 的组件（`releaseCount > 0`，按 `latest.publishedAt` 倒序）；「最新版本」按 `publishedAt` **最新**取、**不按 tag 字符串排序**；近 90 天计数沿用 A6「自今起 N 天」窗口；平均发布周期 = 各组件内部发布间隔均值、按**组件等权**平均（无组件 ≥2 次发布时为 `null`）；无 Release 仓库在 `reposWithoutReleases` 声明（页面表尾「其余 N 个仓库暂无 Release：…」）；每条 `RepoReleaseSummary` 另带 `releases`（该组件**全部版本历史**，恒按 `publishedAt` 倒序，`latest ≡ releases[0]`，ADR-0024）。
+- 前端：`ReleasesPage`（4 张 StatCard：有 Release 组件 x/y、近 90 天发布、最近一次发布（天前）、平均发布周期）+ `RepoReleaseTable`（搜索 / 排序 / 合计行 / 声明行；点击组件行下拉展开浏览各组件全部版本，支持多组件同时展开对比，ADR-0024）；导航「版本发布」位于「社区活跃度」后。读侧派生由 `npm run release:check`（14 项断言）离线校验。
+- 未实现需补：① ~~站内 Release 历史时间线 / 展开视图~~（已由 ADR-0024 实现：明细表行内展开）；② 按组织归属统计发布（需 join P6 生效归属，与 P10 的 `repository` 维度组合）。
 
 ## 3. 归类与派生总则
 
