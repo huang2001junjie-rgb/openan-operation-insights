@@ -527,6 +527,57 @@ curl -sS http://127.0.0.1:3000/api/home/summary | head -c 150 ; echo
 
 > 恢复时产生的 `data.bak.*` 在 `data/` **之外**（`data/` 已整目录忽略，但它不叫 `data/`），因此会让 `git status` 变脏、也有被误提交的风险。确认无需回退后请 `rm -rf data.bak.*`；若想留着比对，直接 `mv data.bak.* /home/h00971836/backups/`（`.gitignore` 已忽略 `data.bak.*/`，但仍建议移出仓库）。
 
+### 3.6 合并批次部署执行清单（v1.56 ~ v1.61，2026-12-22）
+
+本批次合入了 4 个特性分支（全球视角 / 版本发布行内展开 / 组织墙分区 / 个人模式排行榜）并修了全球视角三处问题。**代码走 §3.1，数据必须人工落地**（`data/` 不入库），故单列本清单；后续同类批次照此模板追加。
+
+**① 代码（VM 上执行）**
+
+```bash
+cd ~/openan-operation-insights
+git fetch
+git checkout -B main origin/main      # ⚠️ 见 §3.1 末尾：别用裸 checkout 切分支，data/ 出库前的旧 main 会把 data/ 重新纳入跟踪
+git pull
+npm ci                                # 本批次未改依赖（只加了 npm script），可跳过；lockfile 未变
+npm run build                         # 后端 + 前端都要重 build（改了 src / tsx）
+sudo systemctl restart openan-api
+for i in $(seq 1 20); do curl -s -o /dev/null http://127.0.0.1:3000/api/home/summary && { echo "就绪 ${i}s"; break; }; sleep 1; done
+~/openan-operation-insights/publish-web.sh   # 前端产物发布到 nginx 站点（只 build 不发布 = 页面仍是旧的）
+```
+
+**② 数据（人工改 `data/`，改前先备份）**
+
+```bash
+sudo systemctl start openan-backup-data.service     # 先备份，再动 JSON
+```
+
+| 文件 | 需要的改动 | 校验命令 |
+| --- | --- | --- |
+| `data/organizations.json` | 确认 `gsma` / `eastcom` / `cantone` / `maroc-telecom` 四条 `participant` 档案存在（**这四条从未进过 git**：GSMA 那次 PR #4 只带了 logo 与文档，其余三条来自未合入的组织卡分支）。缺哪条补哪条，`logoUrl` 指向 `apps/web/public/logos/` 下已入库的文件 | `npm run check:organizations -w @openan/api` |
+| `data/home.json` | `partnerCount.value` 必须等于 `tsc + participant` 的档案条数（**口径已收窄**：LFN 与独立开发者不再计入，单列首页「其他」区块） | 同上（脚本会断言二者一致） |
+| `data/github-accounts.json` | **无需动作**：v2 → v3 迁移已于 2026-12-21 在部署机执行完毕（见 `11` §5.1） | — |
+
+> 本批次**没有** `schemaVersion` 变更、没有新增落盘文件、不需要跑任何一次性迁移脚本。
+
+**③ 部署后自检（全部离线，不联网、不动真实 `data/`）**
+
+```bash
+npm run check:organizations -w @openan/api   # 组织档案 / partnerCount / logo / displayOrder 一致性
+npm run person:check -w @openan/api          # 期望 81 通过（个人模式五个端点，含排行榜）
+npm run identity:check -w @openan/api        # 期望 73/73
+npm run release:check -w @openan/api         # 期望 14 通过（版本发布读侧派生）
+npm run collect:github:check -w @openan/api  # 期望 79/79
+npm run collect:wiki:check -w @openan/api    # 期望 91 项
+npm run smoke -w @openan/api                 # 需 API 已启动，期望 26/26
+```
+
+**④ 页面验收（对应本批次改动）**
+
+1. 首页：组织墙分「贡献组织 / 其他」两段，「伙伴单位」= 贡献组织计数；GSMA / Eastcom / Cantone / Maroc Telecom 四张卡与 logo 正常。
+2. 顶栏：「全球视角」位于「身份匹配」左侧；进入后整图完整可见（加拿大两侧、俄罗斯北部、日本均在画布内），合作伙伴 15 家全部落点、无「暂无落点数据」提示。
+3. 版本发布页：点组件行可**行内展开**全部版本历史（可多组件同时展开）。
+4. 个人视角（`/activity?mode=person`）：排行榜 Top20 + 七指标切换、选择器可搜索、点榜单条目滚动到画像卡、账号下钻有 `summary` 小格。
+
 ---
 
 ## 4. 拿到裸机后的信息采集清单
@@ -622,4 +673,5 @@ curl -sS -o /dev/null -m 10 -w '%{http_code}\n' '<CONFLUENCE_BASE_URL>' 2>&1
 
 | 版本 | 日期 | 变更 |
 | --- | --- | --- |
+| v1.1 | 2026-12-22 | **新增 §3.6「合并批次部署执行清单（v1.56 ~ v1.61）」**：本批次合入 4 个特性分支（全球视角 / 版本发布行内展开 / 组织墙分区 / 个人模式排行榜）并修全球视角三处问题。§3.1 只覆盖「纯代码更新」，而本批次**必须人工落地 `data/`**（四条 `participant` 档案从未进过 git、`partnerCount` 口径收窄），故单列：① 代码（`git fetch` → `checkout -B main origin/main` → `pull` → `build` → 重启 API → `publish-web.sh`）；② 数据（先备份，再改 `organizations.json` / `home.json`，用 `check:organizations` 校验；`github-accounts.json` v3 已执行、无需动作）；③ 部署后 7 条离线自检及期望值；④ 4 项页面验收点。后续同类批次按此模板追加小节 |
 | v1.0 | 2026-12-17 | **新建**：从 `10` v2.0 拆出全部可复制内容——原 §5「部署命令执行记录」→ 本文 §2（原 §5.0 本机事实与预检 → §1），原 §6「日常运维」→ §3（新增 §3.5 从备份恢复），原 §8「部署机信息采集清单」→ §4。**删除全部步骤的「✅ 已执行 / ⬜ 待执行」状态标记**（本篇是操作手册，不是进度看板）。新增 §1.3 登录方式（**别名 `openan-kanban-deploy-vm` + 复用现有 `id_ed25519_sit` 公钥**；含命令逐段解释、主机指纹三种处理方式，以及「裸 IP 直连会 `Permission denied`——私钥名不是 ssh 默认名，不代表公钥没装上」的说明）与 §3.3 的别名用法。**新增 §3.0「现有部署机 `data/` 出库的一次性迁移」**：那个提交删除了被跟踪的 `data/*`，直接 `git pull` 会删文件或中止，必须「停写 → 整目录 tar 备份 → `data/` 移出仓库 → pull → 放回 → 验证」。规则、理由、备份方案与不可再生清单留在 `10`（现 v3.0），本文不重复论证 |
