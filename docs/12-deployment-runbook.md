@@ -1,6 +1,6 @@
 # 12. 部署实操：命令、日常运维与裸机信息采集
 
-**状态**：v1.0 ｜ **更新日期**：2026-12-17 ｜ **当前部署机**：`linux-openan-0002`（`192.168.1.155`，登录用户 `h00971836`，仓库 `/home/h00971836/openan-operation-insights`）
+**状态**：v1.2 ｜ **更新日期**：2026-12-22 ｜ **当前部署机**：`linux-openan-0002`（`192.168.1.155`，登录用户 `h00971836`，仓库 `/home/h00971836/openan-operation-insights`）
 **关联文档**：[10-deployment-plan.md](./10-deployment-plan.md)（**部署方案**：机器角色、写入规则、部署形态与调度、数据风险与备份）、[11-commands.md](./11-commands.md)（全部 npm 命令）、[08-lan-deployment-guide.md](./08-lan-deployment-guide.md)（**已废除**，仅作原理 / 排障参考）
 **本文档用途**：只回答**「怎么敲」**——① 部署机上的可复制命令（§2）；② 日常运维、**现有部署机 `data/` 出库的一次性迁移（§3.0）**与数据恢复（§3）；③ 拿到一台新裸机后第一步的只读信息采集（§4）。**规则与理由一律在 `10`**，本文不重复论证。
 
@@ -477,6 +477,16 @@ for i in $(seq 1 20); do curl -s -o /dev/null http://127.0.0.1:3000/api/home/sum
 > ⚠️ 不要再用 `git checkout data/` 之类命令救火 —— `data/` 不在库里。恢复数据走 §3.5。
 >
 > ⚠️ **切分支时先 `git fetch`**：若本地 `main` 早于「`data/` 出库」提交（`e69bc7a`），`git checkout main` 会把 `data/*` 重新纳入跟踪、随后的 `git pull` 会**删除**它们（2026-12-17 实际发生过，见 §3.0 事故记录）。用 `git checkout -B main origin/main` 一步切到远端最新，或先按 §3.0 备份并把 `data/` 移出仓库。
+>
+> ⚠️ **`git pull` / `git fetch` 偶发连不上 GitHub**（2026-12-22 遇到一次：`GnuTLS recv error (-110)` 或 `Failed to connect to github.com port 443`，会先卡 1~2 分钟再失败；同一时刻 `api.github.com` 直连正常、`github.com` 直连超时，几分钟后又自行恢复）。**先重试**；仍不通再临时挂 apt 用的那个代理拉一次（**不要写进固定步骤**，代理地址可能变、且直连通常是好的）：
+>
+> ```bash
+> # 仅在直连失败时使用；代理地址取自 /etc/apt/apt.conf.d/00proxy
+> git -c http.proxy=http://172.16.0.134:32081 -c https.proxy=http://172.16.0.134:32081 fetch origin
+> git checkout -B main origin/main
+> ```
+>
+> 判断直连是否正常：`curl -sS -m 8 -o /dev/null -w '%{http_code}\n' https://github.com`（`200` = 通，`000` = 不通）。
 
 ### 3.2 数据更新
 
@@ -535,7 +545,7 @@ curl -sS http://127.0.0.1:3000/api/home/summary | head -c 150 ; echo
 
 ```bash
 cd ~/openan-operation-insights
-git fetch
+git fetch                               # 偶发连不上 GitHub 见 §3.1 末尾的 ⚠️（先重试，别默认挂代理）
 git checkout -B main origin/main      # ⚠️ 见 §3.1 末尾：别用裸 checkout 切分支，data/ 出库前的旧 main 会把 data/ 重新纳入跟踪
 git pull
 npm ci                                # 本批次未改依赖（只加了 npm script），可跳过；lockfile 未变
@@ -545,17 +555,22 @@ for i in $(seq 1 20); do curl -s -o /dev/null http://127.0.0.1:3000/api/home/sum
 ~/openan-operation-insights/publish-web.sh   # 前端产物发布到 nginx 站点（只 build 不发布 = 页面仍是旧的）
 ```
 
+> 本批次 2026-12-22 实际上机时：`git fetch` 偶发失败（直连超时），重试 / 临时挂 apt 代理后成功；**代理不是固定步骤**，见 §3.1 末尾。另外 `sudo` 需要密码（`sudo -n -l` 报 `a password is required`），所以 `systemctl restart` 与 `publish-web.sh` 只能由能交互输入密码的人执行。
+
 **② 数据（人工改 `data/`，改前先备份）**
 
 ```bash
-sudo systemctl start openan-backup-data.service     # 先备份，再动 JSON
+sudo systemctl start openan-backup-data.service     # 先备份，再动 JSON（无 sudo 时可自己 tar：tar czf ~/backups/data-pre-$(date +%F-%H%M).tar.gz data）
 ```
 
 | 文件 | 需要的改动 | 校验命令 |
 | --- | --- | --- |
 | `data/organizations.json` | 确认 `gsma` / `eastcom` / `cantone` / `maroc-telecom` 四条 `participant` 档案存在（**这四条从未进过 git**：GSMA 那次 PR #4 只带了 logo 与文档，其余三条来自未合入的组织卡分支）。缺哪条补哪条，`logoUrl` 指向 `apps/web/public/logos/` 下已入库的文件 | `npm run check:organizations -w @openan/api` |
+| `data/organizations.json` | **`unattributed` 的 `displayOrder` 必须大于所有真实组织**（否则 `check:organizations` 报 WARN「独立开发者卡不会排在最后」，且与新档案撞值时还会报「displayOrder 重复」） | 同上 |
 | `data/home.json` | `partnerCount.value` 必须等于 `tsc + participant` 的档案条数（**口径已收窄**：LFN 与独立开发者不再计入，单列首页「其他」区块） | 同上（脚本会断言二者一致） |
 | `data/github-accounts.json` | **无需动作**：v2 → v3 迁移已于 2026-12-21 在部署机执行完毕（见 `11` §5.1） | — |
+
+**本批次 2026-12-22 实际上机记录**（供下次对照）：上机前 `organizations.json` 14 条（tsc 8 / participant 4 = zain·inspur·unicom·**gsma 已有** / operation 1 / individual 1），`home.json` 的 `partnerCount = 13`（旧口径含 LFN）。补入 `eastcom`(130) / `cantone`(140) / `maroc-telecom`(150) 三条、把 `unattributed` 的 `displayOrder` 由 130 改为 **9999**、`partnerCount` 13 → **15** 后，`check:organizations` 零 WARN（17 条 / 真实组织 16 / 伙伴单位 15）。
 
 > 本批次**没有** `schemaVersion` 变更、没有新增落盘文件、不需要跑任何一次性迁移脚本。
 
@@ -673,5 +688,6 @@ curl -sS -o /dev/null -m 10 -w '%{http_code}\n' '<CONFLUENCE_BASE_URL>' 2>&1
 
 | 版本 | 日期 | 变更 |
 | --- | --- | --- |
+| v1.2 | 2026-12-22 | **§3.1 增补「`git pull` / `fetch` 偶发连不上 GitHub」的 ⚠️**：2026-12-22 上机时遇到一次直连超时（`GnuTLS recv error (-110)` / `Failed to connect to github.com port 443`，先卡 1~2 分钟；同刻 `api.github.com` 直连正常、`github.com` 直连超时，数分钟后自行恢复）。按**偶发**处理：先重试，仍不通再临时挂 `/etc/apt/apt.conf.d/00proxy` 里的代理拉一次（**不写成固定步骤**，代理地址可能变、直连通常是好的），并给出 `curl -sS -m 8 -o /dev/null -w '%{http_code}\n' https://github.com` 的判通方法。**§3.6 补记本批次实际上机结果**：`git fetch` 偶发失败后重试 / 挂代理成功、`sudo` 需密码（故 `systemctl restart` 与 `publish-web.sh` 只能由能交互输入密码的人执行）、数据侧补 3 条 `participant` + `unattributed` 的 `displayOrder` 130 → 9999 + `partnerCount` 13 → 15，`check:organizations` 零 WARN |
 | v1.1 | 2026-12-22 | **新增 §3.6「合并批次部署执行清单（v1.56 ~ v1.61）」**：本批次合入 4 个特性分支（全球视角 / 版本发布行内展开 / 组织墙分区 / 个人模式排行榜）并修全球视角三处问题。§3.1 只覆盖「纯代码更新」，而本批次**必须人工落地 `data/`**（四条 `participant` 档案从未进过 git、`partnerCount` 口径收窄），故单列：① 代码（`git fetch` → `checkout -B main origin/main` → `pull` → `build` → 重启 API → `publish-web.sh`）；② 数据（先备份，再改 `organizations.json` / `home.json`，用 `check:organizations` 校验；`github-accounts.json` v3 已执行、无需动作）；③ 部署后 7 条离线自检及期望值；④ 4 项页面验收点。后续同类批次按此模板追加小节 |
 | v1.0 | 2026-12-17 | **新建**：从 `10` v2.0 拆出全部可复制内容——原 §5「部署命令执行记录」→ 本文 §2（原 §5.0 本机事实与预检 → §1），原 §6「日常运维」→ §3（新增 §3.5 从备份恢复），原 §8「部署机信息采集清单」→ §4。**删除全部步骤的「✅ 已执行 / ⬜ 待执行」状态标记**（本篇是操作手册，不是进度看板）。新增 §1.3 登录方式（**别名 `openan-kanban-deploy-vm` + 复用现有 `id_ed25519_sit` 公钥**；含命令逐段解释、主机指纹三种处理方式，以及「裸 IP 直连会 `Permission denied`——私钥名不是 ssh 默认名，不代表公钥没装上」的说明）与 §3.3 的别名用法。**新增 §3.0「现有部署机 `data/` 出库的一次性迁移」**：那个提交删除了被跟踪的 `data/*`，直接 `git pull` 会删文件或中止，必须「停写 → 整目录 tar 备份 → `data/` 移出仓库 → pull → 放回 → 验证」。规则、理由、备份方案与不可再生清单留在 `10`（现 v3.0），本文不重复论证 |
