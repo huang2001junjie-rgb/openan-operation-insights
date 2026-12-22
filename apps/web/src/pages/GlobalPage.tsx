@@ -118,7 +118,7 @@ export function GlobalPage() {
           </div>
         }
       >
-        <div className="grid gap-5 lg:grid-cols-[430px_minmax(0,1fr)]">
+        <div className="grid items-start gap-5 lg:grid-cols-[430px_minmax(0,1fr)]">
           {/* ── 左侧：当前视图的国家清单 ─────────────────── */}
           <aside className="glass-card space-y-4 p-4">
             <div className="flex items-center gap-2.5">

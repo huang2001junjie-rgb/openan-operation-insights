@@ -96,6 +96,31 @@ export const PARTNER_LOCATIONS: Record<
     cityZh: '北京',
     coord: [116.35, 39.92],
   },
+  gsma: {
+    country: 'United Kingdom',
+    countryZh: '英国',
+    cityZh: '伦敦',
+    coord: [-0.13, 51.51],
+  },
+  eastcom: {
+    country: 'China',
+    countryZh: '中国',
+    cityZh: '杭州',
+    coord: [120.17, 30.26],
+  },
+  cantone: {
+    country: 'China',
+    countryZh: '中国',
+    cityZh: '广州',
+    // 与深圳（huawei / zte）拉开少量偏移，避免标点完全重叠
+    coord: [113.28, 23.14],
+  },
+  'maroc-telecom': {
+    country: 'Morocco',
+    countryZh: '摩洛哥',
+    cityZh: '拉巴特',
+    coord: [-6.84, 34.02],
+  },
 };
 
 /** 局点清单（中国局点落地显示到省份） */

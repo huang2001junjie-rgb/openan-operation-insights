@@ -11,8 +11,12 @@ let mapRegistered = false;
 
 function ensureMapRegistered() {
   if (mapRegistered) return;
-  // GeoJSON 结构以 world.geo.json（johan/world.geo.json）为准，echarts 运行时校验
-  echarts.registerMap('world', worldGeoJson as never);
+  // GeoJSON 结构以 world.geo.json（johan/world.geo.json）为准，echarts 运行时校验。
+  // 去掉南极洲：它把纬度下界从 -56° 拉到 -85.6°，在「整图完整可见」的前提下会把北半球高纬度
+  // （俄罗斯 / 加拿大北部）压到画布外，也会让东亚 / 北美的东西两侧被裁。
+  const source = worldGeoJson as { type: string; features: Array<{ properties?: { name?: string } }> };
+  const features = source.features.filter((feature) => feature.properties?.name !== 'Antarctica');
+  echarts.registerMap('world', { type: 'FeatureCollection', features } as never);
   mapRegistered = true;
 }
 
@@ -121,9 +125,13 @@ export function GlobalWorldMap({ partners, mode, focusedCountry }: GlobalWorldMa
       geo: {
         map: 'world',
         roam: false,
-        zoom: 1.3,
-        top: '2%',
-        bottom: '10%',
+        // 整图完整可见：zoom 必须是 1，且四边留白交给容器。原先 `zoom: 1.3` + `top 2% / bottom 10%`
+        // 会以中心为轴放大 1.3 倍，把日本（东侧）、加拿大（西侧）与俄罗斯 / 加拿大北部裁出画布。
+        zoom: 1,
+        left: 0,
+        right: 0,
+        top: 0,
+        bottom: 0,
         // geo 区域 hover 的 tooltip 只认组件级 tooltip（全局 formatter 对 geo 不生效）
         tooltip: {
           show: true,
@@ -168,5 +176,5 @@ export function GlobalWorldMap({ partners, mode, focusedCountry }: GlobalWorldMa
     };
   }, [highlightedCountries, focusedCountry, activePoints, style]);
 
-  return <EChart option={option} height={680} ariaLabel="全球视角世界地图" />;
+  return <EChart option={option} height={380} ariaLabel="全球视角世界地图" />;
 }
