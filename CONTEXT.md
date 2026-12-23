@@ -33,10 +33,10 @@ _Avoid_: 绑定, 关联, 自动匹配, 合并
 **自然人 (Person)**: 跨来源被认定为同一个人的身份根，由不可变的人工分配标识 `personId` 指称（取可读 slug，重名时末尾加数字）；档案存于 `data/persons.json`，含展示名 `displayName` 与归属组织 `orgId`（可空）。一经创建仅可改名与调整归属，删除为不可逆物理删除（仅限误建）。
 _Avoid_: 用户, 账号, contributor
 
-**个人模式 (Person Mode)**: 活跃度页的第二种视角（与「组织视角」并列，URL `?mode=person`）：内容之上新增**自然人排行榜**（ADR-0025，见下条），之下选**自然人**看跨来源**统一画像**（GitHub 四项 + 仓库并集 + Confluence 三项 + 名下账号分解），或选**单个账号**直接下钻对应来源的明细（GitHub 事件 / Confluence 需求事实）。全部数字**服务端读时派生**（`/api/person-*` 端点，含 `person-rank` 共五个），前端只展示；`repos` 取名下账号 `repoIds` **并集**（非求和）；认领 many-to-many **全并**、无跨人物去重；画像与 Confluence 指标**恒全历史**——面板内时间区间**只作用于 GitHub 事件明细与排行榜 GitHub 段**（ADR-0020）。候选池含未认领 / 多认领账号；实体选择器为**自绘可搜索 combobox**（`SearchSelect`，非原生 select，ADR-0025）。
+**个人模式 (Person Mode)**: 活跃度页的第二种视角（与「组织视角」并列，URL `?mode=person`）。布局为**搜索优先 + 榜单右栏**：顶部是候选搜索框（`SearchSelect` 的 `size="lg"` 主入口形态，`/` 快捷键打开），其下左栏是选中对象的画像与明细、右栏是常驻的**自然人排行榜**（ADR-0025，见下条）——榜单是发现入口，不是「先看 20 行才知道能搜人」的前置关卡。选**自然人**看跨来源**统一画像**（GitHub 四项 + 仓库并集 + Confluence 三项 + 名下账号分解，恒双来源全量），或选**单个账号**直接下钻对应来源的明细（GitHub 事件 / Confluence 需求事实）。**来源（`?source=`）在个人模式同样生效**：决定榜单的指标组（GitHub 四项 / Confluence 三项，不混排）与左栏渲染哪一张明细卡；选中单个账号时来源被账号类型锁定。全部数字**服务端读时派生**（`/api/person-*` 端点，含 `person-rank` 共五个），前端只展示；`repos` 取名下账号 `repoIds` **并集**（非求和）；认领 many-to-many **全并**、无跨人物去重；画像与 Confluence 指标**恒全历史**——面板内时间区间**只作用于 GitHub 侧**（事件明细、画像与排行榜的 GitHub 段，ADR-0020）。候选池含未认领 / 多认领账号；实体选择器为**自绘可搜索 combobox**（`SearchSelect`，非原生 select，ADR-0025）。
 _Avoid_: 用户模式, 个人视角（与「认领目标」的左栏语境混淆时）
 
-**自然人排行榜 (Person Rank)**: 个人模式内容之上的跨来源 Top20 榜（`GET /api/person-rank`，ADR-0025）：主体为**自然人**（排除 bot、未认领账号不进榜），七指标单榜 + Segmented 切换（合并 PR / 提交 / Issue / 代码行 / 需求 / 议题分享 / 编辑量），**不做加权总分**；时间口径**双轨**——GitHub 段跟随面板 from/to 切片、Confluence 段恒全历史并在卡脚标注；服务端返回**全量自然人矩阵**（读时派生，复用 `deriveGithubFromEvents` + `toConfluenceAccountViews`），**Top20 截断与排序在前端**（与组织视角 ContributorRankCard 同形态），固定 Top20 不分页；点击榜单条目 = 选中该自然人（URL `?person=` 联动画像）。
+**自然人排行榜 (Person Rank)**: 个人模式右栏常驻的跨来源 Top20 榜（`GET /api/person-rank`，ADR-0025）：主体为**自然人**（排除 bot、未认领账号不进榜），**指标按来源分组**——GitHub 四项（合并 PR / 提交 / Issue / 代码行）或 Confluence 三项（需求 / 议题分享 / 编辑量），由视图脊的来源 chip 决定显示哪一组，两组**不混排**、各自记住选中项，**不做加权总分**；时间口径**双轨**——GitHub 段跟随面板 from/to 切片、Confluence 段恒全历史并在卡脚标注；服务端返回**全量自然人矩阵**（读时派生，复用 `deriveGithubFromEvents` + `toConfluenceAccountViews`），**Top20 截断与排序在前端**（与组织视角 ContributorRankCard 同形态），固定 Top20 不分页、卡内滚动；点击榜单条目 = 选中该自然人（URL `?person=` 联动画像）。
 _Avoid_: 贡献榜（与组织视角 ContributorRankCard 账号维度混淆）, 综合评分榜
 
 **贡献者 (Contributor)**: **GitHub 账号维度**的纯自动采集账号档案（ADR-0023），存于 `data/github-accounts.json`（`schemaVersion` **3**），主键 `contributorId`（≈ GitHub login 小写）、稳定键 `githubId`。全部字段由 GitHub 采集器每轮写入覆盖（展示/归属字段 `name` / `avatarUrl` / `githubId` / 采集口径 `orgId`，以及 `github` 指标与 `repoIds` 基线快照）；原人工字段 `joinedAt` / `description` 已于 v3 删除。自**事件明细**上线后读路径只取**展示与归属字段**，其 `github` 指标与 `repoIds` 降级为**基线快照**（对外数字一律由事件派生）。**不是**自然人：多个 Contributor 可认领为同一 Person，一个 Contributor 只对一个 GitHub 账号。与「自然人 (Person)」严格区分，勿混用「用户/成员」指代。⚠️ 有档案但本轮无事件的账号**不进任何出参**；反之事件里有、档案里没有的 login 由派生层用事件 `author` 快照**兜底合成**（不会丢）。
@@ -72,7 +72,7 @@ _Avoid_: 用 `orgId` 指代对外值, 采集归属
 **独立开发者 (Independent Contributor)**: **生效归属**为伪组织 `unattributed` 的贡献者——既没被认领到有归属的自然人，采集口径也没命中任何组织。首页「独立开发者人数」即此计数，**机器人账号不计入人数**（其代码量仍计入总量，见 ADR-0017）。与真组织 `personal`（Personal，`type=tsc`）**互斥**：归属到 Personal 的人是已归属，不是独立开发者。
 _Avoid_: 独立贡献者, 外部开发者, external developer, 未归属账号（后者专指 Confluence 采集状态文件里的 `unattributedAccounts[]`，是采集口径概念）
 
-**活跃来源 (Activity Source)**: 社区活跃度页当前呈现的口径，二取一——`github`（代码协作指标：PR / 提交 / Issue / 代码量）或 `confluence`（成果文档指标：需求 / 议题分享）。由顶部切换器控制、写入 URL query `?source=`（默认 `github`），决定页面读哪套数据、明细表用哪些列；切换不改变其它筛选条件。
+**活跃来源 (Activity Source)**: 社区活跃度页当前呈现的口径，二取一——`github`（代码协作指标：PR / 提交 / Issue / 代码量）或 `confluence`（成果文档指标：需求 / 议题分享）。由**视图脊**右侧的来源 chip 控制、写入 URL query `?source=`（默认 `github`），在**组织视角与个人视角下都生效**：组织视角决定读哪套数据、明细表用哪些列；个人视角决定排行榜的指标组与左栏渲染哪一张明细卡（选中单个账号时被账号类型锁定）。切换不改变其它筛选条件。
 _Avoid_: 数据源, 来源（易与 `IdentitySource` 混）
 
 **未归属账号 (Unattributed Account)**: Confluence 采集时**在正文里被 @ 到**（因此产生了 `requirements` / `topicShares` 计数）但未落到任何组织的账号，被写入独立状态文件 `data/.sync-state.confluence.json` 的 `unattributedAccounts[]`（含 `accountId` / 展示名 / 两个维度的量），供运营补 `aliases.confluence` 或补认领边后回归组织。其计数在补录前统一落在伪组织 `unattributed`。

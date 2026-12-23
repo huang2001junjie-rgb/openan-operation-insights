@@ -3,14 +3,16 @@ import { Link, useSearchParams } from 'react-router-dom';
 import { PageHeading } from '@/components/layout/PageHeading';
 import { Badge } from '@/components/ui/Badge';
 import { Card } from '@/components/ui/Card';
-import { Segmented } from '@/components/ui/Segmented';
 import { IconArrowRight } from '@/components/icons';
 import { PersonModePanel } from '@/features/activity/person/PersonModePanel';
+import { selectionOf } from '@/features/activity/person/PersonEntityPicker';
 import { ActivityFilters, type ActivityFilterState } from '@/features/activity/ActivityFilters';
 import {
-  ActivitySourceSwitcher,
+  ActivityViewSpine,
+  ActivityViewSummary,
+  type ActivityMode,
   type ActivitySource,
-} from '@/features/activity/ActivitySourceSwitcher';
+} from '@/features/activity/ActivityViewSpine';
 import { ActivityTable } from '@/features/activity/ActivityTable';
 import { RepoContributionTable } from '@/features/activity/RepoContributionTable';
 import { ConfluenceAccountRankCard } from '@/features/activity/ConfluenceAccountRankCard';
@@ -34,7 +36,7 @@ import {
   useOrganizationOptions,
   useRepoContributions,
 } from '@/hooks/useActivity';
-import { formatDateTime, rangeEndInstant, rangeStartInstant } from '@/lib/format';
+import { formatDateTime, formatNumber, rangeEndInstant, rangeStartInstant } from '@/lib/format';
 
 /**
  * 默认**不带区间** ≡ 全量口径（All-time），ADR-0018 决策 2。
@@ -85,10 +87,15 @@ export function ActivityPage() {
   const isGithub = source === 'github';
 
   /** 视角模式（ADR-0020）：组织（默认）/ 个人。个人模式下组织视图的查询全部停发。 */
-  const mode: 'org' | 'person' = searchParams.get('mode') === 'person' ? 'person' : 'org';
+  const mode: ActivityMode = searchParams.get('mode') === 'person' ? 'person' : 'org';
   const isOrgMode = mode === 'org';
 
-  const handleModeChange = (next: 'org' | 'person') => {
+  /** 个人视角选中单个账号时，来源由账号类型锁定（视图脊的 chip 展示但不可切） */
+  const selection = selectionOf(searchParams);
+  const lockedSource: ActivitySource | null =
+    mode === 'person' && selection?.kind === 'account' ? selection.source : null;
+
+  const handleModeChange = (next: ActivityMode) => {
     const params = new URLSearchParams(searchParams);
     if (next === 'org') {
       params.delete('mode');
@@ -271,6 +278,42 @@ export function ActivityPage() {
 
   const updatedAt = isGithub ? summary.data?.updatedAt : confluenceUpdatedAt;
 
+  /**
+   * 视图摘要的一句话结论（组织视角）：与下方明细表 / 环形图同源，
+   * 只在数据到位后给出，加载中留空而不是显示「0 家组织」。
+   */
+  const orgHeadline = useMemo(() => {
+    if (!isOrgMode || isLoading) return undefined;
+    // 出错时不给「0 家组织」这种看着像真值的结论（错误态由区块自己呈现）
+    if (isGithub) {
+      if (contributions.isError) return undefined;
+      const active = contributionsData.filter((row) => row.github.commits > 0);
+      const total = contributionsData.reduce((sum, row) => sum + row.github.commits, 0);
+      return `${active.length} 家组织有提交 · 合计 ${formatNumber(total)} 次提交`;
+    }
+    if (wiki.isError) return undefined;
+    const active = wikiData.filter(
+      (row) => row.confluence.edits > 0 || row.confluence.requirements > 0 || row.confluence.topicShares > 0,
+    );
+    const total = wikiData.reduce((sum, row) => sum + row.confluence.edits, 0);
+    return `${active.length} 家组织有成果 · 合计 ${formatNumber(total)} 次编辑`;
+  }, [
+    isOrgMode,
+    isGithub,
+    isLoading,
+    contributions.isError,
+    wiki.isError,
+    contributionsData,
+    wikiData,
+  ]);
+
+  /** 摘要行右侧的时间口径：口径必须与数字成对读出（ADR-0018） */
+  const orgBasis = !isGithub
+    ? '区间：恒为全历史（Confluence 侧无时间维度）'
+    : isRangeActive
+      ? `区间：${filters.from || '不限'} → ${filters.to || '不限'}（半开，仅 GitHub 侧）`
+      : '区间：全部时间（全量口径）';
+
   return (
     <div className="space-y-6">
       <PageHeading
@@ -279,9 +322,6 @@ export function ActivityPage() {
         description="以组织为单位聚合 GitHub 代码协作与 Confluence 成果文档，衡量各方的共建投入。"
         meta={
           <>
-            <Badge tone="brand">
-              {mode === 'person' ? '个人模式' : isGithub ? 'GitHub 协作' : 'Confluence 成果'}
-            </Badge>
             {updatedAt ? (
               <span className="text-xs text-slate-500">数据更新于 {formatDateTime(updatedAt)}</span>
             ) : null}
@@ -290,23 +330,25 @@ export function ActivityPage() {
         }
       />
 
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <Segmented
-          aria-label="视角模式"
-          options={[
-            { value: 'org', label: '组织视角' },
-            { value: 'person', label: '个人视角' },
-          ]}
-          value={mode}
-          onChange={handleModeChange}
-        />
-      </div>
+      {/* 视图脊：视角 × 来源 两个维度同一行、尺寸分级（原先是上下两条同款 Segmented + 页头徽标三处重复） */}
+      <ActivityViewSpine
+        mode={mode}
+        onModeChange={handleModeChange}
+        source={source}
+        onSourceChange={handleSourceChange}
+        lockedSource={lockedSource}
+      />
 
       {mode === 'person' ? (
-        <PersonModePanel organizations={organizations} />
+        /* 个人视角的摘要行由面板自己渲染（数据源是自然人榜单，与组织视角不同源） */
+        <PersonModePanel organizations={organizations} source={source} />
       ) : (
         <>
-          <ActivitySourceSwitcher value={source} onChange={handleSourceChange} />
+          <ActivityViewSummary
+            path={isGithub ? '组织视角 · GitHub 协作' : '组织视角 · Confluence 成果'}
+            headline={orgHeadline}
+            basis={orgBasis}
+          />
 
           <ActivityFilters
         organizations={organizations}

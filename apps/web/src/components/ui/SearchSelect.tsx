@@ -29,6 +29,13 @@ export interface SearchSelectProps {
   disabled?: boolean;
   ariaLabel: string;
   className?: string;
+  /**
+   * 触发器尺寸：`md` 是既有默认（表单里的下拉）；`lg` 是**主入口**形态——
+   * 更高的输入框、左侧放大镜、右侧快捷键提示，用在「搜索优先」的场合。
+   */
+  size?: 'md' | 'lg';
+  /** 打开下拉的全局快捷键（单个字符，如 `/`）；输入框聚焦时不拦截 */
+  hotkey?: string;
 }
 
 /**
@@ -47,6 +54,8 @@ export function SearchSelect({
   disabled = false,
   ariaLabel,
   className,
+  size = 'md',
+  hotkey,
 }: SearchSelectProps) {
   const [open, setOpen] = useState(false);
   const [keyword, setKeyword] = useState('');
@@ -114,6 +123,27 @@ export function SearchSelect({
     setActiveIndex(0);
   }, [keyword]);
 
+  /** 全局快捷键打开下拉：不在输入态时按 `/` 直接进入搜索（主入口形态用） */
+  useEffect(() => {
+    if (!hotkey) return;
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key !== hotkey || event.metaKey || event.ctrlKey || event.altKey) return;
+      const target = event.target as HTMLElement | null;
+      if (
+        target &&
+        (target.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(target.tagName))
+      ) {
+        return;
+      }
+      event.preventDefault();
+      setKeyword('');
+      setActiveIndex(0);
+      setOpen(true);
+    };
+    document.addEventListener('keydown', onKeyDown);
+    return () => document.removeEventListener('keydown', onKeyDown);
+  }, [hotkey]);
+
   useEffect(() => {
     if (!open) return;
     listRef.current
@@ -155,19 +185,32 @@ export function SearchSelect({
         disabled={disabled}
         onClick={() => (open ? setOpen(false) : openMenu())}
         className={cn(
-          'flex h-10 w-full items-center justify-between gap-2 rounded-xl border px-3 text-sm transition',
+          'flex w-full items-center gap-2 border text-left transition',
+          size === 'lg' ? 'h-[52px] gap-3 rounded-2xl px-4 text-[0.95rem]' : 'h-10 rounded-xl px-3 text-sm',
           selected
             ? 'border-brand-400/40 bg-brand-500/[0.09] text-brand-800'
-            : 'border-ink-950/10 bg-ink-950/[0.04] text-slate-300 hover:border-ink-950/20 hover:bg-ink-950/[0.06]',
+            : size === 'lg'
+              ? 'border-ink-600 bg-ink-900 text-slate-300 shadow-card hover:border-brand-400/50'
+              : 'border-ink-950/10 bg-ink-950/[0.04] text-slate-300 hover:border-ink-950/20 hover:bg-ink-950/[0.06]',
           disabled && 'cursor-not-allowed opacity-50',
         )}
       >
+        {size === 'lg' ? (
+          <IconSearch width={18} height={18} className="shrink-0 text-brand-500" />
+        ) : null}
         <span className="truncate">{selected ? selected.label : placeholder}</span>
+        {size === 'lg' && hotkey && !selected ? (
+          <kbd className="ml-auto shrink-0 rounded-md border border-ink-600 bg-ink-850 px-1.5 py-0.5 font-sans text-[0.68rem] text-slate-500">
+            {hotkey}
+          </kbd>
+        ) : null}
         <IconChevronDown
           width={15}
           height={15}
           className={cn(
             'shrink-0 text-slate-400 transition-transform duration-200',
+            // 没有快捷键提示时由箭头自己把右侧撑满（有 kbd 时 kbd 已经 ml-auto）
+            !(size === 'lg' && hotkey && !selected) && 'ml-auto',
             open && 'rotate-180',
           )}
         />
@@ -175,7 +218,11 @@ export function SearchSelect({
 
       {open ? (
         <div
-          className="animate-fade-in absolute z-30 mt-2 w-full min-w-[20rem] overflow-hidden rounded-xl border border-ink-950/10 bg-ink-850/95 shadow-[0_24px_48px_-20px_rgba(22,35,61,0.25)] backdrop-blur-xl"
+          className={cn(
+            'animate-fade-in absolute z-30 mt-2 w-full min-w-[20rem] overflow-hidden rounded-xl border border-ink-950/10 bg-ink-850/95 shadow-[0_24px_48px_-20px_rgba(22,35,61,0.25)] backdrop-blur-xl',
+            // 主入口形态的触发器是整行宽，浮层跟着铺满会显得空：限一个读得舒服的宽度
+            size === 'lg' && 'max-w-[44rem]',
+          )}
         >
           <div className="border-b border-ink-950/[0.07] p-2">
             <span className="relative block">

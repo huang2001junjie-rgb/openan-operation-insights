@@ -35,11 +35,17 @@ export function PersonEntityPicker({
   selection,
   onChange,
   isLoading,
+  size = 'md',
+  hotkey,
 }: {
   candidates: PersonCandidatesData | undefined;
   selection: PersonSelection | null;
   onChange: (selection: PersonSelection | null) => void;
   isLoading: boolean;
+  /** `lg` = 主入口形态（个人模式顶部的搜索框）；`md` = 普通下拉 */
+  size?: 'md' | 'lg';
+  /** 打开下拉的快捷键（个人模式用 `/`） */
+  hotkey?: string;
 }) {
   const groups: SearchSelectGroup[] = [
     {
@@ -80,10 +86,14 @@ export function PersonEntityPicker({
       className="min-w-0 flex-1"
       groups={groups}
       value={selection ? encodeSelection(selection) : ''}
-      placeholder={isLoading ? '加载候选中…' : '选择自然人或账号…'}
+      placeholder={
+        isLoading ? '加载候选中…' : size === 'lg' ? '搜姓名 / 账号 / 组织' : '选择自然人或账号…'
+      }
       searchPlaceholder="输入姓名 / 账号 / 组织搜索"
       emptyText={isLoading ? '加载候选中…' : '无匹配项'}
       disabled={isLoading}
+      size={size}
+      hotkey={hotkey}
       onClear={() => onChange(null)}
       onChange={(raw) => {
         if (!raw) return;

@@ -7,29 +7,21 @@ import { IconSparkle } from '@/components/icons';
 import { cn } from '@/lib/cn';
 import { formatDateTime, formatNumber, initialsOf } from '@/lib/format';
 import type { PersonRankData, PersonRankItem } from '@/types/contract';
+import type { ActivitySource } from '../ActivityViewSpine';
 import { ORG_UNATTRIBUTED, UNATTRIBUTED_LABEL } from '../org-display';
 
-type MetricKey =
-  | 'pullRequests'
-  | 'commits'
-  | 'issues'
-  | 'linesChanged'
-  | 'requirements'
-  | 'topicShares'
-  | 'edits';
+type GithubMetricKey = 'commits' | 'pullRequests' | 'issues' | 'linesChanged';
+type ConfluenceMetricKey = 'requirements' | 'topicShares' | 'edits';
+type MetricKey = GithubMetricKey | ConfluenceMetricKey;
 
-const GITHUB_METRICS: ReadonlySet<MetricKey> = new Set([
-  'pullRequests',
-  'commits',
-  'issues',
-  'linesChanged',
-]);
-
-const METRIC_OPTIONS: Array<{ value: MetricKey; label: string }> = [
+const GITHUB_OPTIONS: Array<{ value: GithubMetricKey; label: string }> = [
   { value: 'commits', label: '提交数' },
   { value: 'pullRequests', label: '合并 PR' },
   { value: 'issues', label: 'Issue' },
   { value: 'linesChanged', label: '代码行数' },
+];
+
+const CONFLUENCE_OPTIONS: Array<{ value: ConfluenceMetricKey; label: string }> = [
   { value: 'requirements', label: '需求' },
   { value: 'topicShares', label: '议题分享' },
   { value: 'edits', label: '编辑量' },
@@ -49,9 +41,9 @@ const METRIC_UNIT: Record<MetricKey, string> = {
 const TOP_N = 20;
 
 function valueOf(item: PersonRankItem, metric: MetricKey): number {
-  return GITHUB_METRICS.has(metric)
-    ? item.github[metric as 'commits']
-    : item.confluence[metric as 'requirements'];
+  return metric === 'requirements' || metric === 'topicShares' || metric === 'edits'
+    ? item.confluence[metric]
+    : item.github[metric];
 }
 
 /** 自然人圆形头像：avatarUrl 缺失或加载失败时降级为姓名首字母色块（与组织视角个人榜同款降级） */
@@ -59,10 +51,12 @@ function PersonAvatar({
   src,
   name,
   fallbackId,
+  size,
 }: {
   src: string | null;
   name: string;
   fallbackId: string;
+  size: 'md' | 'sm';
 }) {
   const [broken, setBroken] = useState(false);
   const url = src?.trim();
@@ -76,8 +70,9 @@ function PersonAvatar({
   return (
     <span
       className={cn(
-        // 运营反馈：头像放大一档（36px → 48px）
-        'flex h-12 w-12 shrink-0 items-center justify-center overflow-hidden rounded-full border text-xs font-semibold tracking-wide',
+        // 运营反馈：头像放大一档（36px → 48px）；右栏紧凑形态回落 36px
+        'flex shrink-0 items-center justify-center overflow-hidden rounded-full border text-xs font-semibold tracking-wide',
+        size === 'md' ? 'h-12 w-12' : 'h-9 w-9 text-[0.68rem]',
         showImage
           ? 'border-ink-950/12 bg-ink-950/[0.05]'
           : 'border-brand-400/25 bg-gradient-to-br from-brand-400/30 to-accent-400/20 text-brand-800',
@@ -110,6 +105,13 @@ export interface PersonRankCardProps {
   selectedPersonId: string | null;
   /** 点击榜单条目 = 选中该自然人（写入 URL ?person=xxx） */
   onSelect: (personId: string) => void;
+  /**
+   * 当前来源（视图脊的来源 chip）：指标组随之切换——GitHub 四项 / Confluence 三项。
+   * 两个来源的指标**不混排**在同一排切换里，避免「这一排到底哪个属于哪个来源」的猜测。
+   */
+  source: ActivitySource;
+  /** 右栏紧凑形态：更小的头像、隐藏单位、列表内滚动 */
+  dense?: boolean;
 }
 
 /**
@@ -125,8 +127,22 @@ export function PersonRankCard({
   onRetry,
   selectedPersonId,
   onSelect,
+  source,
+  dense = false,
 }: PersonRankCardProps) {
-  const [metric, setMetric] = useState<MetricKey>('commits');
+  /** 两个来源各记各的指标：切来源不丢另一个来源的选择，也不需要 effect 复位 */
+  const [githubMetric, setGithubMetric] = useState<GithubMetricKey>('commits');
+  const [confluenceMetric, setConfluenceMetric] = useState<ConfluenceMetricKey>('requirements');
+  const metric: MetricKey = source === 'github' ? githubMetric : confluenceMetric;
+  const setMetric = (next: MetricKey) => {
+    if (next === 'requirements' || next === 'topicShares' || next === 'edits') {
+      setConfluenceMetric(next);
+    } else {
+      setGithubMetric(next);
+    }
+  };
+  const options: Array<{ value: MetricKey; label: string }> =
+    source === 'github' ? GITHUB_OPTIONS : CONFLUENCE_OPTIONS;
 
   const ranking = useMemo(
     () =>
@@ -139,22 +155,35 @@ export function PersonRankCard({
   );
 
   const maxValue = ranking[0]?.value ?? 0;
-  const isGithubMetric = GITHUB_METRICS.has(metric);
+  const isGithubMetric = source === 'github';
 
   return (
     <Card className="reveal">
       <CardTitle
         title="自然人排行榜"
-        description={`跨来源（GitHub + Wiki）按所选指标展示前 ${TOP_N} 位自然人；点击条目选中该自然人`}
+        description={
+          dense
+            ? `前 ${TOP_N} 位 · 点击条目选中`
+            : `跨来源（GitHub + Wiki）按所选指标展示前 ${TOP_N} 位自然人；点击条目选中该自然人`
+        }
         icon={<IconSparkle width={16} height={16} />}
+        /* 紧凑形态（右栏）放不下「标题 + 指标切换」并排：切换器改到标题下方，避免标题被截成「自然人…」 */
         action={
-          <div className="max-w-full overflow-x-auto">
-            <Segmented options={METRIC_OPTIONS} value={metric} onChange={setMetric} size="sm" />
-          </div>
+          dense ? undefined : (
+            <div className="max-w-full overflow-x-auto">
+              <Segmented options={options} value={metric} onChange={setMetric} size="sm" />
+            </div>
+          )
         }
       />
 
-      <div className="mt-5">
+      {dense ? (
+        <div className="mt-3 max-w-full overflow-x-auto">
+          <Segmented options={options} value={metric} onChange={setMetric} size="sm" />
+        </div>
+      ) : null}
+
+      <div className={cn('mt-4', dense && 'max-h-[34rem] overflow-y-auto pr-1')}>
         <AsyncState
           isLoading={isLoading}
           isError={isError}
@@ -178,7 +207,7 @@ export function PersonRankCard({
             </div>
           }
         >
-          <ol className="space-y-1.5" aria-label="自然人排行榜">
+          <ol className="space-y-1" aria-label="自然人排行榜">
             {ranking.map(({ item, value }, index) => {
               const isIndependent = item.effectiveOrgId === ORG_UNATTRIBUTED;
               const orgLabel = isIndependent
@@ -194,7 +223,8 @@ export function PersonRankCard({
                     onClick={() => onSelect(item.personId)}
                     aria-pressed={selected}
                     className={cn(
-                      'group flex w-full items-center gap-3 rounded-xl border px-2 py-2 text-left transition-colors duration-200 motion-reduce:transition-none',
+                      'group flex w-full items-center gap-3 rounded-xl border px-2 text-left transition-colors duration-200 motion-reduce:transition-none',
+                      dense ? 'py-1.5' : 'py-2',
                       selected
                         ? 'border-brand-400/40 bg-brand-500/10'
                         : 'border-transparent hover:bg-ink-950/[0.045]',
@@ -217,6 +247,7 @@ export function PersonRankCard({
                       src={item.avatarUrl}
                       name={item.displayName}
                       fallbackId={item.personId}
+                      size={dense ? 'sm' : 'md'}
                     />
 
                     <div className="min-w-0 flex-1">
@@ -252,7 +283,10 @@ export function PersonRankCard({
                       <div className="numeric text-sm font-semibold text-slate-50">
                         {formatNumber(value)}
                       </div>
-                      <div className="text-[0.66rem] text-slate-500">{METRIC_UNIT[metric]}</div>
+                      {/* 紧凑形态省掉单位：指标名已在卡头的切换器里 */}
+                      {dense ? null : (
+                        <div className="text-[0.66rem] text-slate-500">{METRIC_UNIT[metric]}</div>
+                      )}
                     </div>
                   </button>
                 </li>

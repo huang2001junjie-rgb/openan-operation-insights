@@ -127,13 +127,13 @@ Routes 结构示意（实现时以此为准）：
 
 | # | 区块 | 组件 | 说明 |
 | --- | --- | --- | --- |
-| 0 | 视角模式切换 | `Segmented` | **最顶行**的分段控件（`Segmented`），切换**组织视角 / 个人视角**（ADR-0020）；状态写入 URL query `?mode=person`（默认组织视角，参数缺省），replace 语义。个人模式下隐藏活跃来源切换器与筛选栏，只渲染个人面板；返回组织视角时清理 `person` / `account` / `acctSrc` 参数 |
-| 1 | 活跃来源切换器 | `ActivitySourceSwitcher` | **组织视角下紧贴视角切换行**的分段控件，切换 GitHub / Confluence 两套口径；状态写入 URL query `?source=github\|confluence`（默认 `github`），可分享、刷新不丢 |
-| 2 | 筛选概览栏 | `ActivityFilters` | **起止日期框 + 三个预设按钮（全部时间 / 本年 / 近 90 天）**、组织多选、仓库多选、重置、导出按钮。组织多选的每个选项在**名称右侧**展示组织 logo（名称在前、logo 在后；高 `h-4`、与文字行高一致，按原始比例缩放，加载失败降级首字母色块），选中单个组织时按钮内同样带 logo；选项列表可输入关键字过滤。⚠️ 区间**默认全空 ≡ 全量口径**（ADR-0018，见 §4.2「时间区间筛选」）；Confluence 视图下整块区间筛选器**禁用**并换成说明文案 |
-| 3 | 个人贡献排行 | `ContributorRankCard` | 头像列表 + 指标切换（合并 PR / 提交数 / Issue / 代码行数），默认按提交数取 Top 8（ADR-0004） |
-| 4 | 组织贡献分布 | `ContributionCompositionCard` | 环形图，按提交数统计各组织占比，**列出全部参与组织**，中心显示提交总量（ADR-0013，修订 ADR-0003） |
-| 5 | 贡献明细表格 | `ContributionDetailTable` | 组织 × 指标矩阵，**全量组织**各占一行，表头排序 |
-| 6 | 页脚 | `AppFooter` | 数据更新时间 |
+| 0 | 视图脊 | `ActivityViewSpine` | **一行**承载两个正交维度：左侧**视角**（大号文字 tab + 下划线，`role=tablist`）与右侧**来源**（带图标的 chip，`aria-pressed`）。层级由尺寸与位置编码（主 = 视角，从 = 来源），取代原先上下两条同款 `Segmented` + 页头徽标的三处重复。视角写 URL query `?mode=person`（默认组织视角，参数缺省）、来源写 `?source=github\|confluence`（默认 `github`），均 replace 语义、可分享、刷新不丢。**来源在两个视角下都生效**（个人视角见 §4.4）；个人视角选中**单个账号**时来源被账号类型锁定（chip 展示该来源但 `disabled`，`title` 说明「先清除选择才能切换」）。返回组织视角时清理 `person` / `account` / `acctSrc` 参数 |
+| 0.1 | 视图摘要 | `ActivityViewSummary` | 脊下的一行，回答「我在看什么、这是什么口径」：路径（如「组织视角 · GitHub 协作」）+ 一句话结论（组织视角取自明细表同源数据，如「5 家组织有提交 · 合计 3,686 次提交」；加载中留空而非显示 0）+ 右侧时间口径（`区间：全部时间（全量口径）` / 具体区间 / Confluence 侧「恒为全历史」）。组织视角由页面渲染；**个人视角由 `PersonModePanel` 自己渲染**（数据源是自然人榜单，与组织视角不同源），两者落在同一视觉位置 |
+| 1 | 筛选概览栏 | `ActivityFilters` | **起止日期框 + 三个预设按钮（全部时间 / 本年 / 近 90 天）**、组织多选、仓库多选、重置、导出按钮。组织多选的每个选项在**名称右侧**展示组织 logo（名称在前、logo 在后；高 `h-4`、与文字行高一致，按原始比例缩放，加载失败降级首字母色块），选中单个组织时按钮内同样带 logo；选项列表可输入关键字过滤。⚠️ 区间**默认全空 ≡ 全量口径**（ADR-0018，见 §4.2「时间区间筛选」）；Confluence 视图下整块区间筛选器**禁用**并换成说明文案 |
+| 2 | 个人贡献排行 | `ContributorRankCard` | 头像列表 + 指标切换（合并 PR / 提交数 / Issue / 代码行数），默认按提交数取 Top 8（ADR-0004） |
+| 3 | 组织贡献分布 | `ContributionCompositionCard` | 环形图，按提交数统计各组织占比，**列出全部参与组织**，中心显示提交总量（ADR-0013，修订 ADR-0003） |
+| 4 | 贡献明细表格 | `ContributionDetailTable` | 组织 × 指标矩阵，**全量组织**各占一行，表头排序 |
+| 5 | 页脚 | `AppFooter` | 数据更新时间 |
 
 ### 4.2 字段清单
 
@@ -199,7 +199,7 @@ Routes 结构示意（实现时以此为准）：
 
 ### 4.3 交互细节
 
-- **来源切换**：`ActivitySourceSwitcher` 切换时改写 URL query `?source=`（`github` 为默认值，可省略；`confluence` 显式写入），并用 `replace` 语义避免污染浏览器历史；切换仅改变渲染的数据源与列，**筛选条件（`from`/`to`/`orgIds`/`repoIds`）保留**在 query 中。⚠️ 切到 Confluence 视图时区间筛选器**禁用**（该侧恒为全历史），但 `from` / `to` **仍留在 query 里**——切回 GitHub 视图即恢复原区间，不静默清掉用户的选择。切换时旧视图数据经 `keepPreviousData` 保留，避免闪空。
+- **来源切换**：视图脊的来源 chip 切换时改写 URL query `?source=`（`github` 为默认值，可省略；`confluence` 显式写入），并用 `replace` 语义避免污染浏览器历史；切换仅改变渲染的数据源与列，**筛选条件（`from`/`to`/`orgIds`/`repoIds`）保留**在 query 中。⚠️ 切到 Confluence 视图时区间筛选器**禁用**（该侧恒为全历史），但 `from` / `to` **仍留在 query 里**——切回 GitHub 视图即恢复原区间，不静默清掉用户的选择。切换时旧视图数据经 `keepPreviousData` 保留，避免闪空。个人视角下同一 chip 决定**榜单指标组**与**明细卡**（见 §4.4），选中单个账号时 chip 被账号类型锁定。
 - 筛选变更时更新 TanStack Query 的 `queryKey`（含 `from`/`to`/`orgIds`/`repoIds`），自动触发重新请求；旧数据通过 `placeholderData: keepPreviousData` 保留，避免图表闪空。⚠️ **区间只进 GitHub 侧的请求**（`queryKeys.contributions` / `contributorContributions` / `repoContributions` / `contributionSummary`）：Confluence 侧的 `wiki` / `confluenceAccounts` 虽然 key 形状上含 `from` / `to`，但 `ActivityPage` 传给它们的是**不含区间的 `params`**（见 §8.2），故改一次日期不会让这两个恒为全历史的请求白白 refetch。
 - **区间预设与日界**：三个预设按钮（全部时间 / 本年 / 近 90 天）直接改写 `from` / `to` 的日期串；日期串到 ISO **时刻**的翻译统一走 `rangeStartInstant` / `rangeEndInstant`（`+08:00`，结束日取**次日**零点），页面上任何一处需要区间都不得自行拼时间字符串——半开区间的正确性依赖这一个出口（ADR-0018 决策 3）。
 - 表格列排序为**前端排序**（数据量小），点击表头切换 `asc → desc → 无` 三态，排序图标使用 `lucide-react` 的 `ArrowUpDown` / `ArrowUp` / `ArrowDown`。
@@ -212,26 +212,29 @@ Routes 结构示意（实现时以此为准）：
 
 组织视角之外，活跃度页提供**个人视角**：回答「这个人干得怎么样」——跨来源合并到自然人（GitHub + Confluence 双账号、Confluence-only 外包、未认领游离账号、bot）。
 
-**结构**（自上而下，`PersonModePanel`）：
+**结构**（自上而下，`PersonModePanel`；**搜索优先 + 榜单右栏**）：
 
-1. **个人面板工具卡**：实体选择器（`PersonEntityPicker` → `SearchSelect`，**可搜索的单选下拉**：打开即聚焦输入框，输入姓名 / 账号 / 组织即时过滤，↑ / ↓ + Enter 可选，Esc 关闭，浮层底部提供「清除选择」（清空 URL 中的 `person` / `account` / `acctSrc`）；分组为自然人 / GitHub 账号 / Confluence 账号；账号条目标注未认领 / 多认领 / bot，自然人标注组织与「双来源」）+ 起止日期 + 三个预设（全部时间 / 本年 / 近 90 天）。⚠️ 候选池可达数百条，**不要退回原生 `<select>`**——只能滚动找，无法按名字定位。选择状态编码进 URL（`?mode=person&person={id}` 或 `&account={key}&acctSrc=github|confluence`），可深链分享。
-2. **自然人排行榜卡**（`PersonRankCard`，ADR-0025）：跨来源（GitHub + Wiki）自然人榜 **Top20**，Segmented 切换排序指标（合并PR / 提交数 / Issue / 代码行数 / 需求 / 议题分享 / 编辑量）。契约给全量自然人矩阵（`GET /api/person-rank`），前端按所选指标排序切片。**点击条目 = 选中该自然人**（写入 `?person=`，与选择器联动高亮并滚动到画像卡），榜单同时是发现入口；未选择时仍常驻展示。
-3. **自然人画像卡**（`PersonProfileCard`，仅选自然人）：头像 + 生效组织徽标（`orgName` 为空显示「未归属」，附 `orgSource` 归属口径说明）→ GitHub 指标瓦片（合并 PR / 提交 / Issue / 代码行 / **参与仓库并集**）+ 仓库分解表 → Confluence 指标瓦片（需求 / 议题分享 / 编辑，**「全历史」角标**）→ **名下账号分解**（GitHub 表带 bot 徽标与生效组织列；Confluence 表同理）。
-4. **GitHub 事件明细卡**（`PersonGithubEventsCard`）：时间 / 类型 / 事件（后端派生 `url` 深链，`_blank` + `noopener`）/ 提交 / 代码行；截断时底部显式提示「仅展示前 N 条（共 M 条）：收窄时间区间可看到更多」。
-5. **Confluence 需求事实卡**（`PersonConfluenceRequirementsCard`）：需求 / Release（解析不到显式「—」，带 `title` 说明）/ 所在页（读时 `url` 深链）/ 行号 / 账号；**待采集空态**——`updatedAt=null`（文件缺失）时渲染「Confluence 需求事实待采集：运行 collect:wiki 后可用」，不报错。
+1. **视图摘要行**（`ActivityViewSummary`）：路径「个人视角 · GitHub 协作 / Confluence 成果」+ 一句话结论（取自自然人榜单矩阵，标注「仅已认领自然人」——榜单口径与组织视角合计**不可直接横向比**）+ 右侧时间口径。
+2. **候选搜索框（主入口）**：`PersonEntityPicker` → `SearchSelect` 的 **`size="lg"` 主入口形态**（52px 高、左侧放大镜、右侧 `/` 快捷键提示、`hotkey="/"` 全局打开并聚焦输入框；浮层限宽 `max-w-[44rem]`）：打开即聚焦输入框，输入姓名 / 账号 / 组织即时过滤，↑ / ↓ + Enter 可选，Esc 关闭，浮层底部提供「清除选择」（清空 URL 中的 `person` / `account` / `acctSrc`）；分组为自然人 / GitHub 账号 / Confluence 账号；账号条目标注未认领 / 多认领 / bot，自然人标注组织与「双来源」。⚠️ 候选池可达数百条，**不要退回原生 `<select>`**——只能滚动找，无法按名字定位。选择状态编码进 URL（`?mode=person&person={id}` 或 `&account={key}&acctSrc=github|confluence`），可深链分享。⚠️ **这一行不能加 `.reveal`、也不能包进 `Card`**——两者都会给浮层造出层叠上下文，下拉会被下方卡片盖住（v1.60 修复的同一类问题）。
+3. **候选池计数 + 区间控件**：一行小字给出候选构成（自然人 / GitHub 账号 / Confluence 账号条数），右侧是起止日期 + 三个预设（全部时间 / 本年 / 近 90 天）；其下一行是面板口径说明。
+4. **主栏（左，`xl:col-span-8`）**：
+   - 未选中任何实体 → 空态卡（提示「在上方搜索，或从右侧榜单点选」）。
+   - **自然人画像卡**（`PersonProfileCard`，仅选自然人）：归属组织 logo + 姓名 → GitHub 指标瓦片（合并 PR / 提交 / Issue / 代码行 / **参与仓库并集**）+ 仓库分解表 → Confluence 指标瓦片（需求 / 议题分享 / 编辑，**「全历史」角标**）→ **名下账号分解**（GitHub 表带 bot 徽标与生效组织列；Confluence 表同理）。⚠️ 画像**恒为双来源全量**，不随来源 chip 切换——跨来源合并正是它的用途。
+   - **明细卡（按来源 chip 二选一）**：GitHub → `PersonGithubEventsCard`（时间 / 类型 / 事件深链 / 提交 / 代码行；截断时底部显式提示）；Confluence → `PersonConfluenceRequirementsCard`（需求 / Release / 所在页 / 行号 / 账号；`updatedAt=null` 时渲染「待采集」空态而非报错）。账号下钻时卡标题带账号名，并在表上方展示区间内总体信息（`showSummary`）。
+5. **榜单右栏**（`PersonRankCard` + `dense`，`xl:col-span-4`、`xl:sticky xl:top-20`）：跨来源自然人榜 **Top20**，指标切换**按来源分组**——GitHub 四项（提交数 / 合并 PR / Issue / 代码行数）或 Confluence 三项（需求 / 议题分享 / 编辑量），**两者不混排在同一排切换里**；两个来源各记各的选中指标，切来源不丢选择。契约给全量自然人矩阵（`GET /api/person-rank`），前端按所选指标排序切片；卡内列表自身滚动（`max-h-[34rem]`）。**点击条目 = 选中该自然人**（写入 `?person=`，与选择器联动高亮并滚动到画像卡），榜单同时是发现入口；未选择时仍常驻展示。
 
 **口径与请求纪律**：
 
 | 项 | 前端行为 |
 | --- | --- |
 | 只读渲染 | 五个 `/api/person-*` 端点全部**服务端读时派生**（`PersonInsightService`），前端**只渲染、不重算、不二次聚合**；人物级四项 ≡ 名下账号求和、仓库并集、仓库分解合计 ≡ 指标等恒等式由后端保证（`person-check` 81 项断言守护） |
-| 视图分流 | 选自然人 → 画像卡 + 两类明细卡全渲染；选 GitHub 账号 → 只渲染 GitHub 事件卡；选 Confluence 账号 → 只渲染需求事实卡；排行榜卡与选择无关，**常驻展示** |
-| 请求开关 | 个人模式下组织视图的全部查询 `enabled=false`（`isOrgMode` 门控：contributions / summary / contributorContributions / confluenceAccounts / wiki / repoContributions）；明细查询按选中实体类型门控（未选中不请求）；排行榜查询无条件请求（发现入口不依赖选择） |
-| 区间作用域 | 面板内时间区间作用于 GitHub 侧（半开 `[from, to)`，与组织模式同一翻译出口 `rangeStartInstant` / `rangeEndInstant`）：画像的 GitHub 指标、GitHub 事件明细、**排行榜的 GitHub 四项**都跟随区间；Confluence 侧恒全历史（无时间维度）——排行榜切到 Confluence 指标时卡脚显式注明「不受区间影响」（ADR-0018「口径写在脸上」）。工具卡底部有口径说明文案 |
+| 视图分流 | 选自然人 → 画像卡 + **当前来源**的那一张明细卡；选 GitHub 账号 → 只渲染 GitHub 事件卡；选 Confluence 账号 → 只渲染需求事实卡（账号下钻时来源 chip 被账号类型锁定，见 §4.1）；排行榜卡与选择无关，**常驻展示** |
+| 请求开关 | 个人模式下组织视图的全部查询 `enabled=false`（`isOrgMode` 门控：contributions / summary / contributorContributions / confluenceAccounts / wiki / repoContributions）；明细查询按**选中实体类型 × 当前来源**门控（未选中不发；非当前来源的那一侧也不发，切回来由缓存兜底）；排行榜查询无条件请求（发现入口不依赖选择） |
+| 区间作用域 | 面板内时间区间作用于 GitHub 侧（半开 `[from, to)`，与组织模式同一翻译出口 `rangeStartInstant` / `rangeEndInstant`）：画像的 GitHub 指标、GitHub 事件明细、**排行榜的 GitHub 四项**都跟随区间；Confluence 侧恒全历史（无时间维度）——来源切到 Confluence 时摘要行与榜单卡脚都显式注明「恒为全历史 / 不受区间影响」（ADR-0018「口径写在脸上」） |
 | 缓存键 | `queryKeys.person*`：`personCandidates` 与 `personRank` 5 分钟 staleTime（`personRank` 带 `from` / `to` 入 key）；画像 / 事件 / 事实各自带完整参数（`personId` / `account` / `from` / `to` / `limit`）入 key |
 | 失效联动 | 身份认领写操作统一失效 `['identity']` 与 `['person']` 两个 query 前缀（`useIdentity.invalidateIdentity`）——认领 / 解除 / 改归属后画像、候选池、排行榜、明细即时联动，无需手动刷新 |
 | 错误语义 | 区块级错误（沿用 3.3 约定）：自然人不存在 → 后端 `40403`（`PERSON_NOT_FOUND`），卡内失败态可单独重试；需求事实文件缺失**不是错误**（`updatedAt=null` 待采集空态） |
-| 选择器 | 候选池 = 有任一来源贡献的自然人 + 全部账号（含未认领 / 多认领 / bot）；`githubId→login` 映射由服务端读时完成，前端直接用 `accountKey`；搜索为**纯前端子串过滤**（候选已整体下发，无搜索端点），键盘 ↑↓ / Enter / Esc，`combobox` + `listbox` aria 语义 |
+| 选择器 | 候选池 = 有任一来源贡献的自然人 + 全部账号（含未认领 / 多认领 / bot）；`githubId→login` 映射由服务端读时完成，前端直接用 `accountKey`；搜索为**纯前端子串过滤**（候选已整体下发，无搜索端点），键盘 ↑↓ / Enter / Esc + 全局 `/` 打开，`combobox` + `listbox` aria 语义 |
 | 排行榜口径 | 只列**自然人**（名下已认领账号贡献全并求和）；**未认领账号与 bot 不进榜**（bot 事件不计入，同人物口径）；多认领账号按首条边归集（与画像口径一致，后端打 WARN）；归属取生效归属，未归属显示「individual」 |
 
 ---
@@ -377,11 +380,12 @@ flowchart TB
   P1 --> S12["HomeOrganizationsSection"] --> C2["OrganizationCard ×N"]
   P1 --> S13["NextSummitBanner"]
 
-  P2 --> S20["ActivitySourceSwitcher<br/>（紧贴 Navbar 下方，?source=）"]
+  P2 --> S20["ActivityViewSpine + ActivityViewSummary<br/>（视角 × 来源一行，?mode= / ?source=）"]
   P2 --> S21["ActivityFilterBar"]
   P2 --> S22["ContributionRankChart"]
   P2 --> S23["ContributionCompositionCard"]
   P2 --> S24["ContributionDetailTable"]
+  P2 --> S25["PersonModePanel<br/>（?mode=person：搜索优先 + 榜单右栏）"]
 
   P3 --> S31["SummitAnchorBar"]
   P3 --> S32["SummitTimeline"] --> C3["SummitCard ×N"]
@@ -405,8 +409,8 @@ flowchart TB
 | `ErrorState` | 错误态 | `message`、`onRetry` |
 | `SectionHeader` | 区块标题 | `title`、`description?`、`action?` |
 | `ExternalLink` | 统一样式的外链 | `href`、`children` |
-| `Segmented` | 分段切换（活跃来源切换器、身份模式切换复用） | `value`、`options`、`onChange` |
-| `MultiSelect` / `SearchSelect` | 筛选下拉：多选 / 单选可搜索（分组）；选项可带组织 logo（名称右侧，与文字同高） | `options`/`groups`、`value`、`onChange`、`searchPlaceholder?`、`onClear?` |
+| `Segmented` | 分段切换（视图脊的来源 chip 之外的分段：榜单指标组、身份模式切换等复用） | `value`、`options`、`onChange` |
+| `MultiSelect` / `SearchSelect` | 筛选下拉：多选 / 单选可搜索（分组）；选项可带组织 logo（名称右侧，与文字同高）；`SearchSelect` 另有 `size="lg"` 主入口形态（带放大镜与快捷键提示）与 `hotkey`（全局打开） | `options`/`groups`、`value`、`onChange`、`searchPlaceholder?`、`onClear?`、`size?`、`hotkey?` |
 
 ### 7.3 复用原则
 
