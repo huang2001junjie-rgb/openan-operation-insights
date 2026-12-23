@@ -23,8 +23,6 @@ export function AppShell() {
         <div className="mx-auto flex w-full max-w-[1440px] flex-col gap-2 px-4 py-6 text-xs text-slate-500 sm:flex-row sm:items-center sm:justify-between sm:px-6 lg:px-8">
           <p>OpenAN 社区运营洞察平台 · 数据契约 v1（schemaVersion 1）</p>
           <p className="flex flex-wrap items-center gap-x-3 gap-y-1">
-            <span>看板只读；身份匹配控制台提供受令牌保护的写操作</span>
-            <span className="hidden text-slate-600 sm:inline">|</span>
             <span>指标口径见《数据与接口契约》</span>
           </p>
         </div>

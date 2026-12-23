@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { Button, Field, TextInput } from '@/components/ui/Field';
 import { IconKey, IconShield, IconX } from '@/components/icons';
 import { clearAdminToken, setAdminToken, useAdminToken } from '@/lib/admin-token';
+import { ApiError, apiMutate } from '@/lib/api-client';
 import { pushToast } from '@/lib/toast';
 
 export interface AdminTokenDialogProps {
@@ -13,9 +14,13 @@ export interface AdminTokenDialogProps {
 export function AdminTokenDialog({ open, onClose }: AdminTokenDialogProps) {
   const current = useAdminToken();
   const [draft, setDraft] = useState(current);
+  const [saving, setSaving] = useState(false);
 
   useEffect(() => {
-    if (open) setDraft(current);
+    if (open) {
+      setDraft(current);
+      setSaving(false);
+    }
   }, [open, current]);
 
   useEffect(() => {
@@ -29,13 +34,35 @@ export function AdminTokenDialog({ open, onClose }: AdminTokenDialogProps) {
 
   if (!open) return null;
 
-  const save = () => {
-    setAdminToken(draft);
-    pushToast({
-      tone: draft.trim() ? 'success' : 'info',
-      title: draft.trim() ? '已启用写操作' : '已清除管理令牌',
-    });
-    onClose();
+  const save = async () => {
+    const next = draft.trim();
+    if (!next) {
+      setAdminToken('');
+      pushToast({ tone: 'info', title: '已清除管理令牌' });
+      onClose();
+      return;
+    }
+    if (saving) return;
+    setSaving(true);
+    try {
+      // 先向服务端校验令牌，只有校验通过才真正启用写操作并给出成功提示
+      await apiMutate('POST', '/identity/admin-token/verify', { token: next });
+      setAdminToken(next);
+      pushToast({ tone: 'success', title: '管理令牌校验通过，已启用写操作' });
+      onClose();
+    } catch (error) {
+      const description =
+        error instanceof ApiError
+          ? error.isAuthError && error.code === 40102
+            ? '令牌不正确，请核对服务端 ADMIN_TOKEN 后重试。'
+            : error.message
+          : error instanceof Error
+            ? error.message
+            : '令牌校验失败，请稍后重试。';
+      pushToast({ tone: 'error', title: '管理令牌无效', description });
+    } finally {
+      setSaving(false);
+    }
   };
 
   const clear = () => {
@@ -89,22 +116,23 @@ export function AdminTokenDialog({ open, onClose }: AdminTokenDialogProps) {
               icon={<IconKey width={15} height={15} />}
               onChange={(event) => setDraft(event.target.value)}
               onKeyDown={(event) => {
-                if (event.key === 'Enter') save();
+                if (event.key === 'Enter') void save();
               }}
+              disabled={saving}
             />
           </Field>
         </div>
 
         <div className="mt-6 flex items-center justify-between gap-3">
-          <Button variant="ghost" onClick={clear} disabled={!current}>
+          <Button variant="ghost" onClick={clear} disabled={!current || saving}>
             清除
           </Button>
           <div className="flex items-center gap-2">
-            <Button variant="ghost" onClick={onClose}>
+            <Button variant="ghost" onClick={onClose} disabled={saving}>
               取消
             </Button>
-            <Button variant="primary" onClick={save}>
-              保存并启用
+            <Button variant="primary" onClick={() => void save()} disabled={saving}>
+              {saving ? '校验中…' : '保存并启用'}
             </Button>
           </div>
         </div>

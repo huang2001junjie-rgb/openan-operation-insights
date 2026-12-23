@@ -92,6 +92,8 @@ export async function apiGet<T>(path: string, options: RequestOptions = {}): Pro
 export interface MutateOptions {
   body?: unknown;
   signal?: AbortSignal;
+  /** 显式指定本次请求使用的管理令牌（用于保存前校验新令牌，不改变会话态） */
+  token?: string;
 }
 
 /**
@@ -106,7 +108,7 @@ export async function apiMutate<T>(
   const url = `${BASE_URL}${path}`;
   const headers: Record<string, string> = { Accept: 'application/json' };
   if (options.body !== undefined) headers['Content-Type'] = 'application/json';
-  const token = getAdminToken();
+  const token = options.token !== undefined ? options.token : getAdminToken();
   if (token) headers['X-Admin-Token'] = token;
 
   let response: Response;

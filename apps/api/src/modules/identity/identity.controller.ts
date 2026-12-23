@@ -69,6 +69,14 @@ export class IdentityController {
 
   // ── 写（需 X-Admin-Token） ────────────────────────────────────────
 
+  /** 校验当前令牌是否有效（供前端保存前验证，不产生任何数据变更） */
+  @Post('admin-token/verify')
+  @UseGuards(AdminTokenGuard)
+  @NoStoreCache()
+  verifyAdminToken(): { valid: true } {
+    return { valid: true };
+  }
+
   @Post('persons')
   @UseGuards(AdminTokenGuard)
   @NoStoreCache()
