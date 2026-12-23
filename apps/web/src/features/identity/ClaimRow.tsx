@@ -85,8 +85,20 @@ export function ClaimRow({
           size="sm"
         />
         <div className="min-w-0 flex-1">
-          <p className="truncate text-sm text-slate-100">{candidate.displayName || candidate.accountKey}</p>
-          <p className="mt-0.5 truncate text-[0.7rem] text-slate-500">{candidate.accountKey}</p>
+          <p className="truncate text-sm text-slate-100">
+            {candidate.displayName || (candidate.source === 'github' ? candidate.login : candidate.accountKey)}
+          </p>
+          <p className="mt-0.5 flex min-w-0 flex-wrap items-center gap-x-1.5 truncate text-[0.7rem] text-slate-500">
+            {candidate.source === 'github' ? (
+              <>
+                <span className="font-mono text-slate-400">@{candidate.login}</span>
+                <span className="text-slate-600">·</span>
+                <span className="numeric text-slate-500">{candidate.accountKey}</span>
+              </>
+            ) : (
+              <span className="truncate">{candidate.accountKey}</span>
+            )}
+          </p>
           <CandidateMetrics candidate={candidate} />
         </div>
 

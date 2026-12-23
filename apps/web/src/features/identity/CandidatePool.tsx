@@ -156,7 +156,9 @@ export function CandidatePool({
       const filtered = needle
         ? list.filter(
             (item) =>
-              item.displayName.toLowerCase().includes(needle) || item.accountKey.toLowerCase().includes(needle),
+              item.displayName.toLowerCase().includes(needle) ||
+              item.accountKey.toLowerCase().includes(needle) ||
+              (item.source === 'github' && item.login.toLowerCase().includes(needle)),
           )
         : list;
       result.set(group.key, {

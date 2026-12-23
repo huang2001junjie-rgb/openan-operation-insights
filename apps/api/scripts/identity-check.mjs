@@ -242,6 +242,7 @@ async function scenarioCandidates() {
   check('候选携带采集口径归属', claimed?.orgId === 'huawei' && claimed?.orgName === 'Huawei', JSON.stringify({ orgId: claimed?.orgId, orgName: claimed?.orgName }));
   const unclaimed = data.github.find((c) => c.accountKey === '9312901');
   check('未认领项 claimedBy 为空', Array.isArray(unclaimed?.claimedBy) && unclaimed.claimedBy.length === 0, 'empty');
+  check('GitHub 候选同时携带 login 与 name', unclaimed?.login === 'cnafan' && unclaimed?.displayName === 'cnafan', JSON.stringify({ login: unclaimed?.login, displayName: unclaimed?.displayName }));
   check('未归属候选 orgId/orgName 为 null', unclaimed?.orgId === null && unclaimed?.orgName === null, JSON.stringify({ orgId: unclaimed?.orgId, orgName: unclaimed?.orgName }));
 
   // 降级：来源文件缺失

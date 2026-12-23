@@ -645,6 +645,8 @@ interface IdentityCandidateBase {
 /** GitHub 候选：`metrics` 取自 `github-accounts.json` 的 `github` 基线快照（采集器写入，读路径不消费；无采集记录时缺失） */
 export interface GithubIdentityCandidate extends IdentityCandidateBase {
   source: 'github';
+  /** GitHub login（contributorId，小写）；与 displayName（GitHub name）同时展示 */
+  login: string;
   avatarUrl?: string;
   metrics?: Omit<GithubMetrics, 'repos'>;
   /** 采集口径归属（`github-accounts.json` 落盘 `orgId`，ADR-0014）；null = 独立贡献者 */

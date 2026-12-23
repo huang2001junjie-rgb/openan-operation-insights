@@ -125,6 +125,7 @@ export class CandidateService {
       return data.map((contributor) => ({
         source: 'github' as const,
         accountKey: String(contributor.githubId),
+        login: contributor.contributorId,
         displayName: contributor.name,
         ...(contributor.avatarUrl ? { avatarUrl: contributor.avatarUrl } : {}),
         // 采集口径归属（ADR-0014）：供候选池展示与认领冲突比对
