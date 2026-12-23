@@ -120,14 +120,33 @@ export type SortKey =
   | 'topicShares'
   | 'edits';
 
+/**
+ * GitHub 明细表的**并列次序**（点击表头换主键后，其余项按此顺序继续比）：
+ * 提交数 → 合并 PR → Issue → 代码行数。默认主键即 `commits`，与页头摘要、贡献分布环形图、
+ * 仓库表 / 个人榜的默认排序同口径。
+ */
+const GITHUB_TIE_BREAK: Array<Exclude<SortKey, 'orgName'>> = [
+  'commits',
+  'pullRequests',
+  'issues',
+  'linesChanged',
+];
+
 export function sortRows(rows: ActivityRow[], key: SortKey, direction: 'asc' | 'desc'): ActivityRow[] {
   const factor = direction === 'asc' ? 1 : -1;
+  const chain = [key, ...GITHUB_TIE_BREAK.filter((item) => item !== key)] as Array<
+    Exclude<SortKey, 'orgName'>
+  >;
 
   return [...rows].sort((a, b) => {
     if (key === 'orgName') {
       return a.orgName.localeCompare(b.orgName, 'zh-Hans-CN') * factor;
     }
-    return (a[key] - b[key]) * factor;
+    for (const metric of chain) {
+      const diff = (a[metric] - b[metric]) * factor;
+      if (diff !== 0) return diff;
+    }
+    return a.orgName.localeCompare(b.orgName, 'zh-Hans-CN');
   });
 }
 
@@ -189,17 +208,34 @@ export function mergeConfluenceRows(
 
 export type ConfluenceSortKey = 'orgName' | 'requirements' | 'topicShares' | 'edits';
 
+/**
+ * Confluence 明细表的**并列次序**：编辑量 → 议题分享 → 需求。默认主键即 `edits`
+ * （编辑量覆盖面最广，最能代表实际投入；需求 / 议题分享口径更窄，只作次级排序）。
+ */
+const CONFLUENCE_TIE_BREAK: Array<Exclude<ConfluenceSortKey, 'orgName'>> = [
+  'edits',
+  'topicShares',
+  'requirements',
+];
+
 export function sortConfluenceRows(
   rows: ConfluenceRow[],
   key: ConfluenceSortKey,
   direction: 'asc' | 'desc',
 ): ConfluenceRow[] {
   const factor = direction === 'asc' ? 1 : -1;
+  const chain = [key, ...CONFLUENCE_TIE_BREAK.filter((item) => item !== key)] as Array<
+    Exclude<ConfluenceSortKey, 'orgName'>
+  >;
 
   return [...rows].sort((a, b) => {
     if (key === 'orgName') {
       return a.orgName.localeCompare(b.orgName, 'zh-Hans-CN') * factor;
     }
-    return (a[key] - b[key]) * factor;
+    for (const metric of chain) {
+      const diff = (a[metric] - b[metric]) * factor;
+      if (diff !== 0) return diff;
+    }
+    return a.orgName.localeCompare(b.orgName, 'zh-Hans-CN');
   });
 }

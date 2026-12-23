@@ -20,6 +20,13 @@ import { ConfluenceCompositionCard } from '@/features/activity/ConfluenceComposi
 import { ConfluenceDetailTable } from '@/features/activity/ConfluenceDetailTable';
 import { ContributionCompositionCard } from '@/features/activity/ContributionCompositionCard';
 import { ContributorRankCard } from '@/features/activity/ContributorRankCard';
+import { MetricPicker } from '@/features/activity/MetricPicker';
+import {
+  CONFLUENCE_METRICS,
+  GITHUB_METRICS,
+  type ConfluenceMetricKey,
+  type GithubMetricKey,
+} from '@/features/activity/metrics';
 import { mergeActivityRows, mergeConfluenceRows } from '@/features/activity/merge';
 import {
   ORG_UNATTRIBUTED,
@@ -81,6 +88,13 @@ export function ActivityPage() {
   const [filters, setFilters] = useState<ActivityFilterState>(DEFAULT_FILTERS);
   const [isFiltersDirty, setFiltersDirty] = useState(false);
   const [searchParams, setSearchParams] = useSearchParams();
+
+  /**
+   * 「组织贡献分布 + 个人贡献排行」**共用**的指标口径：每个来源一个选择器（`MetricPicker`），
+   * 两个区块必须看同一个指标——各选各的会出现「环图说提交、榜单说 Issue」的错位。
+   */
+  const [githubMetric, setGithubMetric] = useState<GithubMetricKey>('commits');
+  const [confluenceMetric, setConfluenceMetric] = useState<ConfluenceMetricKey>('requirements');
 
   const source: ActivitySource =
     searchParams.get('source') === 'confluence' ? 'confluence' : 'github';
@@ -151,8 +165,11 @@ export function ActivityPage() {
   const summary = useContributionSummary(githubParams, isGithub && isOrgMode);
   const contributorContributions = useContributorContributions(githubParams, isGithub && isOrgMode);
   const confluenceAccounts = useConfluenceAccounts(params, !isGithub && isOrgMode);
-  // 组织级成果两套视图共用（GitHub 明细表的 Confluence 列 / Confluence 视图的环图与明细表）
-  const wiki = useWiki(params, isOrgMode);
+  /**
+   * 组织级成果**只在 Confluence 视图请求**：GitHub 视图的组织明细表不混排 Confluence 列
+   * （两侧口径不同：Confluence 无仓库 / 时间维度、恒全历史），故该视图不白发这个请求。
+   */
+  const wiki = useWiki(params, isOrgMode && !isGithub);
   const organizationOptions = useOrganizationOptions();
   /**
    * 仓库维度明细：**随组织筛选与区间变化**（与组织级 / 账号级同口径，恒等式「仓库级求和 ≡ 组织级」
@@ -186,9 +203,13 @@ export function ActivityPage() {
     return selected ? organizations.filter((org) => selected.includes(org.orgId)) : organizations;
   }, [organizations, params.orgIds]);
 
+  /**
+   * GitHub 明细表底表：组织档案 + GitHub 贡献，**不合并 Confluence 成果**
+   * （GitHub 视图不展示 Confluence 列，见 `ActivityTable` 列定义）。
+   */
   const githubRows = useMemo(
-    () => mergeActivityRows(contributionsData, wikiData, organizationRows),
-    [contributionsData, wikiData, organizationRows],
+    () => mergeActivityRows(contributionsData, [], organizationRows),
+    [contributionsData, organizationRows],
   );
 
   /**
@@ -255,7 +276,6 @@ export function ActivityPage() {
 
   const isFetching = isGithub
     ? contributions.isFetching ||
-      wiki.isFetching ||
       summary.isFetching ||
       contributorContributions.isFetching ||
       repoContributions.isFetching ||
@@ -263,7 +283,7 @@ export function ActivityPage() {
     : wiki.isFetching || confluenceAccounts.isFetching || organizationOptions.isFetching;
 
   const isLoading = isGithub
-    ? contributions.isLoading || wiki.isLoading || organizationOptions.isLoading
+    ? contributions.isLoading || organizationOptions.isLoading
     : wiki.isLoading || organizationOptions.isLoading;
 
   const handleChange = (next: ActivityFilterState) => {
@@ -364,10 +384,17 @@ export function ActivityPage() {
 
       {isGithub ? (
         <>
+          <MetricPicker
+            options={GITHUB_METRICS}
+            value={githubMetric}
+            onChange={setGithubMetric}
+          />
+
           <div className="grid grid-cols-1 gap-4 xl:grid-cols-5">
             <div className="xl:col-span-2">
               <ContributionCompositionCard
                 contributions={contributionsData}
+                metric={githubMetric}
                 isLoading={contributions.isLoading}
                 isError={contributions.isError}
                 error={contributions.error}
@@ -378,6 +405,7 @@ export function ActivityPage() {
               <ContributorRankCard
                 contributors={contributorContributions.data}
                 organizations={organizations}
+                metric={githubMetric}
                 isLoading={contributorContributions.isLoading}
                 isError={contributorContributions.isError}
                 error={contributorContributions.error}
@@ -387,25 +415,12 @@ export function ActivityPage() {
             </div>
           </div>
 
-          {contributions.isError !== wiki.isError ? (
-            <Card className="reveal border-amber-400/20 bg-amber-500/[0.05]">
-              <p className="text-xs leading-relaxed text-amber-700/80">
-                数据源部分可用：{contributions.isError ? 'GitHub 贡献数据' : 'Confluence 成果数据'}
-                加载失败，当前表格中该部分指标按 0 展示。
-              </p>
-            </Card>
-          ) : null}
-
           <ActivityTable
             rows={githubRows}
-            rangeActive={isRangeActive}
             isLoading={isLoading}
-            isError={contributions.isError && wiki.isError}
-            error={contributions.error ?? wiki.error}
-            onRetry={() => {
-              void contributions.refetch();
-              void wiki.refetch();
-            }}
+            isError={contributions.isError}
+            error={contributions.error}
+            onRetry={() => void contributions.refetch()}
           />
 
           <RepoContributionTable
@@ -422,10 +437,17 @@ export function ActivityPage() {
             <ConfluenceClaimNotice count={unattributedCount} />
           ) : null}
 
+          <MetricPicker
+            options={CONFLUENCE_METRICS}
+            value={confluenceMetric}
+            onChange={setConfluenceMetric}
+          />
+
           <div className="grid grid-cols-1 gap-4 xl:grid-cols-5">
             <div className="xl:col-span-2">
               <ConfluenceCompositionCard
                 wiki={wikiData}
+                metric={confluenceMetric}
                 isLoading={wiki.isLoading}
                 isError={wiki.isError}
                 error={wiki.error}
@@ -436,6 +458,7 @@ export function ActivityPage() {
               <ConfluenceAccountRankCard
                 accounts={confluenceAccounts.data}
                 organizations={organizations}
+                metric={confluenceMetric}
                 isLoading={confluenceAccounts.isLoading}
                 isError={confluenceAccounts.isError}
                 error={confluenceAccounts.error}

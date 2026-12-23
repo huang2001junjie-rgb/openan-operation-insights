@@ -72,7 +72,7 @@ _Avoid_: 用 `orgId` 指代对外值, 采集归属
 **独立开发者 (Independent Contributor)**: **生效归属**为伪组织 `unattributed` 的贡献者——既没被认领到有归属的自然人，采集口径也没命中任何组织。首页「独立开发者人数」即此计数，**机器人账号不计入人数**（其代码量仍计入总量，见 ADR-0017）。与真组织 `personal`（Personal，`type=tsc`）**互斥**：归属到 Personal 的人是已归属，不是独立开发者。
 _Avoid_: 独立贡献者, 外部开发者, external developer, 未归属账号（后者专指 Confluence 采集状态文件里的 `unattributedAccounts[]`，是采集口径概念）
 
-**活跃来源 (Activity Source)**: 社区活跃度页当前呈现的口径，二取一——`github`（代码协作指标：PR / 提交 / Issue / 代码量）或 `confluence`（成果文档指标：需求 / 议题分享）。由**视图脊**右侧的来源 chip 控制、写入 URL query `?source=`（默认 `github`），在**组织视角与个人视角下都生效**：组织视角决定读哪套数据、明细表用哪些列；个人视角决定排行榜的指标组与左栏渲染哪一张明细卡（选中单个账号时被账号类型锁定）。切换不改变其它筛选条件。
+**活跃来源 (Activity Source)**: 社区活跃度页当前呈现的口径，二取一——`github`（代码协作指标：PR / 提交 / Issue / 代码量）或 `confluence`（成果文档指标：需求 / 议题分享）。由**视图脊**右侧的来源 chip 控制、写入 URL query `?source=`（默认 `github`），在**组织视角与个人视角下都生效**：组织视角决定读哪套数据、明细表用哪些列；个人视角决定排行榜的指标组与左栏渲染哪一张明细卡（选中单个账号时被账号类型锁定）。切换不改变其它筛选条件。⚠️ **组织视角下两套来源不混排**：GitHub 视图的组织明细表只含 GitHub 四项（不发 `/api/wiki`），Confluence 三列只在 Confluence 视图的明细表出现——两侧口径不同（Confluence 无仓库 / 时间维度、恒全历史），同表并列会被读成同一口径。⚠️ 两张组织明细表**只列有贡献的组织**（四项 / 三项全为 0 的组织不出行）；默认排序 GitHub 按**提交数**（并列比 合并 PR → Issue → 代码行数）、Confluence 按**编辑量**（并列比 议题分享 → 需求）。⚠️ 「组织贡献分布」与「个人贡献排行」**共用一个指标选择器**（页面级 `MetricPicker`，渲染在两张卡之上，卡内不各自带切换）——环图与榜单必须看同一个指标，否则会出现「环图说提交、榜单说 Issue」的错位；GitHub 四项默认提交数、Confluence 三项默认需求。
 _Avoid_: 数据源, 来源（易与 `IdentitySource` 混）
 
 **未归属账号 (Unattributed Account)**: Confluence 采集时**在正文里被 @ 到**（因此产生了 `requirements` / `topicShares` 计数）但未落到任何组织的账号，被写入独立状态文件 `data/.sync-state.confluence.json` 的 `unattributedAccounts[]`（含 `accountId` / 展示名 / 两个维度的量），供运营补 `aliases.confluence` 或补认领边后回归组织。其计数在补录前统一落在伪组织 `unattributed`。
@@ -96,7 +96,7 @@ _Avoid_: 当前用户, 选中的人（用于指代详情对象）
 **详情抽屉 (Person Detail Drawer)**: 自然人模式下由行内「详情」按钮单独打开的模态面板，用于改名 / 调整归属 / 解除认领 / 物理删除。开关不影响认领目标（ADR-0006）。
 _Avoid_: 用「选中」兼指打开详情
 
-**时间口径 (Time Basis)**: 一组数字回答的是「**全量**还是**某区间**」——本项目里同名的指标可能落在两种口径上，故**必须成对读出**：说「提交数 1813」而不说口径等于没说。当前分三档：① **全量口径**（不带区间，见下）；② **区间口径**（GitHub 侧，见下）；③ **混合口径**（`GET /api/contributions/summary` 的 `totals`——GitHub 四项跟随区间、Confluence 三项恒全量，出参不携带口径标记）。已知分叉：**首页与组织卡恒为累计（全量口径）**，活跃度页 GitHub 侧可按区间；Confluence 侧（`/api/wiki`、`/api/confluence-accounts`）**恒为全量**（无时间维度明细）。前端必须把口径**写在脸上**：Confluence 视图禁用区间筛选器、GitHub 视图给 Confluence 列打「全历史」角标、组织卡标签带「（累计）」（ADR-0018）。
+**时间口径 (Time Basis)**: 一组数字回答的是「**全量**还是**某区间**」——本项目里同名的指标可能落在两种口径上，故**必须成对读出**：说「提交数 1813」而不说口径等于没说。当前分三档：① **全量口径**（不带区间，见下）；② **区间口径**（GitHub 侧，见下）；③ **混合口径**（`GET /api/contributions/summary` 的 `totals`——GitHub 四项跟随区间、Confluence 三项恒全量，出参不携带口径标记）。已知分叉：**首页与组织卡恒为累计（全量口径）**，活跃度页 GitHub 侧可按区间；Confluence 侧（`/api/wiki`、`/api/confluence-accounts`）**恒为全量**（无时间维度明细）。前端必须把口径**写在脸上**：Confluence 视图禁用区间筛选器并在榜卡注明「全历史累计」、组织卡标签带「（累计）」（ADR-0018）。组织视角下两套口径由**来源视图隔离**——GitHub 视图的组织明细表不展示 Confluence 列（见「活跃来源」），不再靠「全历史」角标提示混排。
 _Avoid_: 时间范围（只指入参，不指口径）, 累计/区间（不加限定就说，易与首页的累计混）
 
 **全量口径 (Full-history Basis)**: **不带 `from` / `to`** 时的读法，统计全部事件，是本项目**默认**口径。实现上不是「区间从 -∞ 到 +∞」，而是 `filterEventsByRange` 对 `undefined` **原数组同引用返回**（不遍历、不复制）——「不带区间 ≡ 全量」因此是可被 `===` 断言的实现事实，不只是语义约定（`identity-check` 场景 7 直接断言同一引用）。⚠️ 与 Confluence 侧的「恒为全量」**不同**：前者是**缺省**（给了区间就会切），后者是**不可切**（给了区间也恒不过滤）。

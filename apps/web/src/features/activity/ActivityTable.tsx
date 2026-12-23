@@ -11,50 +11,44 @@ import { sortRows, type ActivityRow, type SortKey } from './merge';
 import { orgBadgeFallback } from './org-display';
 
 /**
- * `allTime` 标记该列**不参与区间筛选**（ADR-0018 决策 5）：Confluence 侧落盘的是账号级累计计数，
- * 没有可切片的时间维度。GitHub 列按区间统计时，同一行会混两种口径，故区间生效时给这些列
- * 打「全历史」角标——数字照旧展示，但口径差异必须对用户可见，不能让人当成同一个时间窗读。
+ * 列只含 **GitHub 协作四项**：Confluence 成果有独立来源视图（`ConfluenceDetailTable`），
+ * 不在本表混排——两侧口径不同（Confluence 无仓库 / 时间维度、恒全历史），同表并列会被读成同一口径。
  */
-const COLUMNS: Array<{ key: SortKey; label: string; align?: 'right'; allTime?: boolean }> = [
+const COLUMNS: Array<{ key: SortKey; label: string; align?: 'right' }> = [
   { key: 'orgName', label: '组织' },
   { key: 'pullRequests', label: '合并 PR', align: 'right' },
   { key: 'commits', label: '提交数', align: 'right' },
   { key: 'issues', label: 'Issue', align: 'right' },
   { key: 'linesChanged', label: '代码行数', align: 'right' },
-  { key: 'requirements', label: '需求文档', align: 'right', allTime: true },
-  { key: 'topicShares', label: '议题分享', align: 'right', allTime: true },
-  { key: 'edits', label: '编辑', align: 'right', allTime: true },
 ];
 
 export interface ActivityTableProps {
   rows: ActivityRow[];
-  /** 区间筛选是否生效：生效时给 Confluence 列打「全历史」角标（两口径混排的显式提示） */
-  rangeActive?: boolean;
   isLoading: boolean;
   isError: boolean;
   error?: unknown;
   onRetry?: () => void;
 }
 
-export function ActivityTable({
-  rows,
-  rangeActive = false,
-  isLoading,
-  isError,
-  error,
-  onRetry,
-}: ActivityTableProps) {
-  const [sortKey, setSortKey] = useState<SortKey>('pullRequests');
+export function ActivityTable({ rows, isLoading, isError, error, onRetry }: ActivityTableProps) {
+  /** 默认按提交数降序（与页头摘要 / 贡献分布环形图 / 仓库表同口径），并列次序见 `sortRows` */
+  const [sortKey, setSortKey] = useState<SortKey>('commits');
   const [direction, setDirection] = useState<'asc' | 'desc'>('desc');
   const [keyword, setKeyword] = useState('');
+
+  /** 四项全为 0 的组织**不出行**（底表仍是全量档案，只是不渲染 0 值行） */
+  const contributedRows = useMemo(
+    () => rows.filter((row) => row.pullRequests + row.commits + row.issues + row.linesChanged > 0),
+    [rows],
+  );
 
   const visibleRows = useMemo(() => {
     const kw = keyword.trim().toLowerCase();
     const filtered = kw
-      ? rows.filter((row) => row.orgName.toLowerCase().includes(kw))
-      : rows;
+      ? contributedRows.filter((row) => row.orgName.toLowerCase().includes(kw))
+      : contributedRows;
     return sortRows(filtered, sortKey, direction);
-  }, [rows, keyword, sortKey, direction]);
+  }, [contributedRows, keyword, sortKey, direction]);
 
   const handleSort = (key: SortKey) => {
     if (key === sortKey) {
@@ -71,9 +65,6 @@ export function ActivityTable({
       commits: visibleRows.reduce((sum, row) => sum + row.commits, 0),
       issues: visibleRows.reduce((sum, row) => sum + row.issues, 0),
       linesChanged: visibleRows.reduce((sum, row) => sum + row.linesChanged, 0),
-      requirements: visibleRows.reduce((sum, row) => sum + row.requirements, 0),
-      topicShares: visibleRows.reduce((sum, row) => sum + row.topicShares, 0),
-      edits: visibleRows.reduce((sum, row) => sum + row.edits, 0),
     }),
     [visibleRows],
   );
@@ -83,7 +74,7 @@ export function ActivityTable({
       <div className="p-5 sm:p-6">
         <CardTitle
           title="组织贡献明细"
-          description="全量组织参与统计，GitHub 协作指标与 Confluence 成果按组织合并展示，无贡献记录的指标按 0 计"
+          description="有 GitHub 贡献的组织（随组织 / 仓库 / 区间筛选收窄），四项全为 0 的组织不显示；Confluence 成果见「Confluence 成果」来源"
           icon={<IconPullRequest width={16} height={16} />}
           action={
             <SearchInput
@@ -105,11 +96,11 @@ export function ActivityTable({
           onRetry={onRetry}
           compact
           emptyTitle={keyword ? '没有匹配的组织' : '暂无贡献明细'}
-          emptyHint={keyword ? '试试其他关键词。' : '调整筛选条件后再看。'}
+          emptyHint={keyword ? '试试其他关键词。' : '当前筛选条件下没有有贡献的组织，放宽筛选后再看。'}
           skeleton={<SkeletonTable rows={6} />}
         >
           <div className="overflow-x-auto rounded-xl border border-ink-950/[0.07]">
-            <table className="data-table min-w-[1040px]">
+            <table className="data-table min-w-[720px]">
               <thead>
                 <tr>
                   {COLUMNS.map((column) => {
@@ -129,14 +120,6 @@ export function ActivityTable({
                           )}
                         >
                           {column.label}
-                          {rangeActive && column.allTime ? (
-                            <span
-                              className="rounded border border-ink-950/10 bg-ink-950/[0.04] px-1 py-px text-[0.55rem] font-normal leading-tight text-slate-500"
-                              title="Confluence 侧无时间维度明细，此列为全历史累计，不参与区间筛选"
-                            >
-                              全历史
-                            </span>
-                          ) : null}
                           <span
                             className={cn(
                               'text-[0.6rem] transition-opacity',
@@ -191,9 +174,6 @@ export function ActivityTable({
                     <td className="numeric text-right">{formatNumber(row.commits)}</td>
                     <td className="numeric text-right">{formatNumber(row.issues)}</td>
                     <td className="numeric text-right">{formatNumber(row.linesChanged)}</td>
-                    <td className="numeric text-right">{formatNumber(row.requirements)}</td>
-                    <td className="numeric text-right">{formatNumber(row.topicShares)}</td>
-                    <td className="numeric text-right">{formatNumber(row.edits)}</td>
                     <td className="whitespace-nowrap text-right text-xs text-slate-500">
                       {formatDateTime(row.updatedAt)}
                     </td>
@@ -218,15 +198,6 @@ export function ActivityTable({
                   <td className="numeric px-4 py-3 text-right font-semibold text-slate-100">
                     {formatNumber(totals.linesChanged)}
                   </td>
-                  <td className="numeric px-4 py-3 text-right font-semibold text-slate-100">
-                    {formatNumber(totals.requirements)}
-                  </td>
-                  <td className="numeric px-4 py-3 text-right font-semibold text-slate-100">
-                    {formatNumber(totals.topicShares)}
-                  </td>
-                  <td className="numeric px-4 py-3 text-right font-semibold text-slate-100">
-                    {formatNumber(totals.edits)}
-                  </td>
                   <td className="px-4 py-3" />
                 </tr>
               </tfoot>
@@ -235,9 +206,8 @@ export function ActivityTable({
 
           <p className="mt-3 flex items-center gap-1.5 text-[0.7rem] text-slate-500">
             <IconFile width={13} height={13} />
-            {rangeActive
-              ? '点击表头可切换排序；合计行随筛选与搜索实时变化。GitHub 列按当前区间统计，标「全历史」的 Confluence 列为全量累计（该侧无时间维度明细，不参与区间筛选）。'
-              : '点击表头可切换排序；合计行随筛选与搜索实时变化。'}
+            默认按提交数降序（并列依次比合并 PR / Issue / 代码行数），点击表头可切换排序；合计行随筛选与搜索实时变化。
+            四项全为 0 的组织不显示。本表只含 GitHub 协作指标，Confluence 成果请切到「Confluence 成果」来源查看。
           </p>
         </AsyncState>
       </div>

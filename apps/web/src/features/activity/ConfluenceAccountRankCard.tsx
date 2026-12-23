@@ -1,7 +1,6 @@
-import { useMemo, useState } from 'react';
+import { useMemo } from 'react';
 import { Card, CardTitle } from '@/components/ui/Card';
 import { AsyncState } from '@/components/ui/AsyncState';
-import { Segmented } from '@/components/ui/Segmented';
 import { Badge } from '@/components/ui/Badge';
 import { Skeleton } from '@/components/ui/Skeleton';
 import { IconBolt } from '@/components/icons';
@@ -9,20 +8,11 @@ import { cn } from '@/lib/cn';
 import { formatDateTime, formatNumber, initialsOf } from '@/lib/format';
 import type { ConfluenceAccountView, Organization } from '@/types/contract';
 import { ORG_UNATTRIBUTED, UNATTRIBUTED_LABEL } from './org-display';
-
-type MetricKey = 'requirements' | 'topicShares' | 'edits';
-
-const METRIC_OPTIONS: Array<{ value: MetricKey; label: string }> = [
-  { value: 'requirements', label: '需求' },
-  { value: 'topicShares', label: '议题分享' },
-  { value: 'edits', label: '编辑' },
-];
-
-const METRIC_UNIT: Record<MetricKey, string> = {
-  requirements: '项需求',
-  topicShares: '次分享',
-  edits: '次编辑',
-};
+import {
+  CONFLUENCE_METRIC_NAME,
+  CONFLUENCE_METRIC_UNIT,
+  type ConfluenceMetricKey,
+} from './metrics';
 
 const TOP_N = 8;
 
@@ -31,6 +21,8 @@ export interface ConfluenceAccountRankCardProps {
   accounts?: ConfluenceAccountView[];
   /** 组织档案：用于把 effectiveOrgId 解析成组织名；未归属显示为伪组织（展示名 individual） */
   organizations: Organization[];
+  /** 排行口径：由页面持有，与「成果贡献分布」共用同一个选择器 */
+  metric: ConfluenceMetricKey;
   isLoading: boolean;
   isError: boolean;
   error?: unknown;
@@ -43,14 +35,13 @@ export interface ConfluenceAccountRankCardProps {
 export function ConfluenceAccountRankCard({
   accounts,
   organizations,
+  metric,
   isLoading,
   isError,
   error,
   onRetry,
   updatedAt,
 }: ConfluenceAccountRankCardProps) {
-  const [metric, setMetric] = useState<MetricKey>('requirements');
-
   const ranking = useMemo(
     () =>
       [...(accounts ?? [])]
@@ -72,9 +63,8 @@ export function ConfluenceAccountRankCard({
     <Card className="reveal flex h-full flex-col">
       <CardTitle
         title="个人成果排行"
-        description={`按所选指标展示前 ${TOP_N} 位 Confluence 账号`}
+        description={`按${CONFLUENCE_METRIC_NAME[metric]}展示前 ${TOP_N} 位 Confluence 账号`}
         icon={<IconBolt width={16} height={16} />}
-        action={<Segmented options={METRIC_OPTIONS} value={metric} onChange={setMetric} size="sm" />}
       />
 
       <div className="mt-5 flex-1">
@@ -170,7 +160,9 @@ export function ConfluenceAccountRankCard({
                       <div className="numeric text-sm font-semibold text-slate-50">
                         {formatNumber(value)}
                       </div>
-                      <div className="text-[0.66rem] text-slate-500">{METRIC_UNIT[metric]}</div>
+                      <div className="text-[0.66rem] text-slate-500">
+                        {CONFLUENCE_METRIC_UNIT[metric]}
+                      </div>
                     </div>
                   </div>
                 </li>

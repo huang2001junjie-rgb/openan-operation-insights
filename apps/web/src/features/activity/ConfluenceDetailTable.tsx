@@ -27,15 +27,24 @@ export interface ConfluenceDetailTableProps {
 
 /** Confluence 成果明细表：全量组织各占一行，归属为**生效归属**（ADR-0010）。 */
 export function ConfluenceDetailTable({ rows, isLoading, isError, error, onRetry }: ConfluenceDetailTableProps) {
-  const [sortKey, setSortKey] = useState<ConfluenceSortKey>('requirements');
+  /** 默认按编辑量降序，并列依次比议题分享 / 需求（见 `sortConfluenceRows`） */
+  const [sortKey, setSortKey] = useState<ConfluenceSortKey>('edits');
   const [direction, setDirection] = useState<'asc' | 'desc'>('desc');
   const [keyword, setKeyword] = useState('');
 
+  /** 三项全为 0 的组织**不出行**（底表仍是全量档案，只是不渲染 0 值行） */
+  const contributedRows = useMemo(
+    () => rows.filter((row) => row.requirements + row.topicShares + row.edits > 0),
+    [rows],
+  );
+
   const visibleRows = useMemo(() => {
     const kw = keyword.trim().toLowerCase();
-    const filtered = kw ? rows.filter((row) => row.orgName.toLowerCase().includes(kw)) : rows;
+    const filtered = kw
+      ? contributedRows.filter((row) => row.orgName.toLowerCase().includes(kw))
+      : contributedRows;
     return sortConfluenceRows(filtered, sortKey, direction);
-  }, [rows, keyword, sortKey, direction]);
+  }, [contributedRows, keyword, sortKey, direction]);
 
   const handleSort = (key: ConfluenceSortKey) => {
     if (key === sortKey) {
@@ -60,7 +69,7 @@ export function ConfluenceDetailTable({ rows, isLoading, isError, error, onRetry
       <div className="p-5 sm:p-6">
         <CardTitle
           title="组织成果明细"
-          description="以组织为单位的 Confluence 成果（随组织筛选收窄），按生效归属（人工认领优先）归集，无成果记录的组织按 0 计"
+          description="有 Confluence 成果的组织（随组织筛选收窄），按生效归属（人工认领优先）归集，三项全为 0 的组织不显示"
           icon={<IconFile width={16} height={16} />}
           action={
             <SearchInput
@@ -82,7 +91,7 @@ export function ConfluenceDetailTable({ rows, isLoading, isError, error, onRetry
           onRetry={onRetry}
           compact
           emptyTitle={keyword ? '没有匹配的组织' : '暂无成果明细'}
-          emptyHint={keyword ? '试试其他关键词。' : '调整筛选条件后再看。'}
+          emptyHint={keyword ? '试试其他关键词。' : '当前筛选条件下没有有成果的组织，放宽筛选后再看。'}
           skeleton={<SkeletonTable rows={6} />}
         >
           <div className="overflow-x-auto rounded-xl border border-ink-950/[0.07]">
@@ -179,6 +188,7 @@ export function ConfluenceDetailTable({ rows, isLoading, isError, error, onRetry
 
           <p className="mt-3 flex items-center gap-1.5 text-[0.7rem] text-slate-500">
             <IconFile width={13} height={13} />
+            默认按编辑量降序（并列依次比议题分享 / 需求），点击表头可切换排序；合计行随筛选与搜索实时变化。
             归属为生效归属：人工认领优先于采集口径；未归属账号归入「{UNATTRIBUTED_LABEL}」。
             「编辑」按页面版本数计（含建页那一次），不剔除多人共编的大页，解读时请结合页数看。
           </p>

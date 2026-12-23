@@ -1,29 +1,13 @@
 import { useEffect, useMemo, useState } from 'react';
 import { Card, CardTitle } from '@/components/ui/Card';
 import { AsyncState } from '@/components/ui/AsyncState';
-import { Segmented } from '@/components/ui/Segmented';
 import { Skeleton } from '@/components/ui/Skeleton';
 import { IconBolt } from '@/components/icons';
 import { cn } from '@/lib/cn';
 import { formatDateTime, formatNumber, initialsOf } from '@/lib/format';
 import type { ContributorContributionView, Organization } from '@/types/contract';
 import { ORG_UNATTRIBUTED, UNATTRIBUTED_LABEL } from './org-display';
-
-type MetricKey = 'pullRequests' | 'commits' | 'issues' | 'linesChanged';
-
-const METRIC_OPTIONS: Array<{ value: MetricKey; label: string }> = [
-  { value: 'pullRequests', label: '合并 PR' },
-  { value: 'commits', label: '提交数' },
-  { value: 'issues', label: 'Issue' },
-  { value: 'linesChanged', label: '代码行数' },
-];
-
-const METRIC_UNIT: Record<MetricKey, string> = {
-  pullRequests: '个 PR',
-  commits: '次提交',
-  issues: '个 Issue',
-  linesChanged: '行变更',
-};
+import { GITHUB_METRIC_NAME, GITHUB_METRIC_UNIT, type GithubMetricKey } from './metrics';
 
 const TOP_N = 8;
 
@@ -76,6 +60,8 @@ export interface ContributorRankCardProps {
   contributors?: ContributorContributionView[];
   /** 组织档案：用于把 `effectiveOrgId` 解析成组织名，独立开发者显示为伪组织名 */
   organizations: Organization[];
+  /** 排行口径：由页面持有，与「组织贡献分布」共用同一个选择器 */
+  metric: GithubMetricKey;
   isLoading: boolean;
   isError: boolean;
   error?: unknown;
@@ -87,14 +73,13 @@ export interface ContributorRankCardProps {
 export function ContributorRankCard({
   contributors,
   organizations,
+  metric,
   isLoading,
   isError,
   error,
   onRetry,
   updatedAt,
 }: ContributorRankCardProps) {
-  const [metric, setMetric] = useState<MetricKey>('commits');
-
   const ranking = useMemo(
     () =>
       [...(contributors ?? [])]
@@ -116,9 +101,8 @@ export function ContributorRankCard({
     <Card className="reveal flex h-full flex-col">
       <CardTitle
         title="个人贡献排行"
-        description={`按所选指标展示前 ${TOP_N} 位贡献者`}
+        description={`按${GITHUB_METRIC_NAME[metric]}展示前 ${TOP_N} 位贡献者`}
         icon={<IconBolt width={16} height={16} />}
-        action={<Segmented options={METRIC_OPTIONS} value={metric} onChange={setMetric} size="sm" />}
       />
 
       <div className="mt-5 flex-1">
@@ -209,7 +193,7 @@ export function ContributorRankCard({
                       <div className="numeric text-sm font-semibold text-slate-50">
                         {formatNumber(value)}
                       </div>
-                      <div className="text-[0.66rem] text-slate-500">{METRIC_UNIT[metric]}</div>
+                      <div className="text-[0.66rem] text-slate-500">{GITHUB_METRIC_UNIT[metric]}</div>
                     </div>
                   </div>
                 </li>
