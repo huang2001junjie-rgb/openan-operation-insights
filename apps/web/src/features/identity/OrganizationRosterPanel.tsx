@@ -1,6 +1,5 @@
 import { useMemo, useState } from 'react';
 import { Avatar } from '@/components/ui/Avatar';
-import { OrganizationTypeBadge } from '@/components/ui/Badge';
 import { SearchInput } from '@/components/ui/Field';
 import { AsyncState } from '@/components/ui/AsyncState';
 import { SkeletonList } from '@/components/ui/Skeleton';
@@ -92,7 +91,7 @@ export function OrganizationRosterPanel({
                 onClick={() => onSelect(entry.organization.orgId)}
                 aria-pressed={active}
                 className={cn(
-                  'relative flex w-full items-center gap-3 overflow-hidden rounded-xl border px-3 py-2.5 text-left transition-[transform,border-color,background-color] duration-200',
+                  'relative flex w-full items-center gap-3 overflow-hidden rounded-xl border px-4 py-2.5 text-left transition-[transform,border-color,background-color] duration-200',
                   active
                     ? 'border-brand-400/45 bg-brand-500/[0.09]'
                     : 'border-ink-950/[0.07] bg-ink-950/[0.02] hover:-translate-y-0.5 hover:border-ink-950/20 hover:bg-ink-950/[0.045]',
@@ -107,17 +106,12 @@ export function OrganizationRosterPanel({
                   fallbackId={entry.organization.orgId}
                   size="sm"
                 />
-                <span className="min-w-0 flex-1">
-                  <span className="block truncate text-sm font-medium text-slate-100">
-                    {entry.organization.name}
-                  </span>
-                  <span className="mt-1 flex items-center gap-1.5">
-                    <OrganizationTypeBadge type={entry.organization.type} />
-                  </span>
+                <span className="block min-w-0 flex-1 truncate text-sm font-medium text-slate-100">
+                  {entry.organization.name}
                 </span>
                 <span
                   className={cn(
-                    'numeric shrink-0 text-xs',
+                    'numeric shrink-0 whitespace-nowrap text-xs',
                     entry.memberCount > 0 ? 'text-accent-600' : 'text-slate-500',
                   )}
                 >

@@ -239,7 +239,7 @@ export function IdentityConsolePage() {
       />
 
       {mode === 'org' ? (
-        <div className="grid gap-4 lg:h-[calc(100vh-17rem)] lg:grid-cols-[20rem_minmax(0,1fr)]">
+        <div className="grid gap-4 lg:h-[calc(100vh-17rem)] lg:grid-cols-[28rem_minmax(0,1fr)]">
           <OrganizationRosterPanel
             entries={entries}
             selectedOrgId={selectedOrgId}
