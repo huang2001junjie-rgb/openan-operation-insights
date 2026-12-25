@@ -528,7 +528,8 @@ export interface PersonCandidateItem {
   personId: string;
   displayName: string;
   avatarUrl: string | null;
-  orgId: string | null;
+  /** 生效归属（= Person.orgId ?? 'unattributed'）；与后端 `PersonCandidateItem` 同名同义 */
+  effectiveOrgId: string;
   orgName: string | null;
   github: boolean;
   confluence: boolean;

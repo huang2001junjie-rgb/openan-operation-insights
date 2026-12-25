@@ -225,7 +225,7 @@ export function MultiSelect({
  * 选项行内的组织 logo：高度钉死为文字行高（`h-4`），宽度按原始比例自适应并设上限，
  * 避免横版字标被压扁或挤占名称。图片缺失 / 加载失败时降级首字母小色块。
  */
-function OptionLogo({ option }: { option: MultiSelectOption }) {
+export function OptionLogo({ option }: { option: MultiSelectOption }) {
   const [broken, setBroken] = useState(false);
   const url = option.iconUrl?.trim();
 

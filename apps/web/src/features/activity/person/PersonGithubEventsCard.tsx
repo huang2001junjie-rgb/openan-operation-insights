@@ -3,6 +3,7 @@ import { Card, CardTitle } from '@/components/ui/Card';
 import { SkeletonTable } from '@/components/ui/Skeleton';
 import { IconExternal, IconGithub, IconIssue, IconPullRequest } from '@/components/icons';
 import { formatDateTime, formatNumber } from '@/lib/format';
+import type { ReactNode } from 'react';
 import type { PersonGithubEventsData } from '@/types/contract';
 
 /** GitHub 事件明细（ADR-0020 决策 5）：读时派生 + 深链 + 截断显式提示，前端不重排不重算 */
@@ -15,6 +16,8 @@ export function PersonGithubEventsCard({
   onRetry,
   /** 账号下钻模式：事件表上方展示区间内总体信息（总提交 / 合并 PR / Issue / 代码行数，不受截断影响） */
   showSummary = false,
+  /** 标题右侧的动作（如未认领账号的「去认领」入口） */
+  titleAction,
 }: {
   /** 账号模式下展示「GitHub 账号 · login」 */
   title: string;
@@ -24,6 +27,7 @@ export function PersonGithubEventsCard({
   error?: unknown;
   onRetry?: () => void;
   showSummary?: boolean;
+  titleAction?: ReactNode;
 }) {
   return (
     <Card className="reveal" padded={false}>
@@ -32,6 +36,7 @@ export function PersonGithubEventsCard({
           title={title}
           description="PR 与 Issue 事件流按时间倒序，链接直达 GitHub 原文；区间口径为半开 [from, to)，与组织模式一致"
           icon={<IconGithub width={16} height={16} />}
+          action={titleAction}
           size="lg"
         />
       </div>
