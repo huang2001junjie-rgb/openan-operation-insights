@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import { PageHeading } from '@/components/layout/PageHeading';
 import { Badge } from '@/components/ui/Badge';
@@ -85,9 +85,47 @@ function ConfluenceClaimNotice({ count }: { count: number }) {
 }
 
 export function ActivityPage() {
-  const [filters, setFilters] = useState<ActivityFilterState>(DEFAULT_FILTERS);
-  const [isFiltersDirty, setFiltersDirty] = useState(false);
   const [searchParams, setSearchParams] = useSearchParams();
+
+  /**
+   * 深链选中组织 / 仓库（首页组织卡片「贡献明细」→ `/activity?org=<orgId>`、
+   * 首页组件版图 → `/activity?repo=<repoId>`）：
+   * URL 是筛选的**入口**，页面内改筛选时同步回写，单选时写参数、多选 / 清空时删掉，
+   * 于是「分享链接 = 复现当前视图」，也不会出现 URL 说 A、筛选器说 B 的错位。
+   */
+  const orgParam = searchParams.get('org');
+  const repoParam = searchParams.get('repo');
+  const [filters, setFilters] = useState<ActivityFilterState>(() => ({
+    ...DEFAULT_FILTERS,
+    orgIds: orgParam ? [orgParam] : [],
+    repoIds: repoParam ? [repoParam] : [],
+  }));
+  const [isFiltersDirty, setFiltersDirty] = useState(() => Boolean(orgParam || repoParam));
+
+  /** 深链进入或 URL 里的 `org` 变化时应用到组织筛选（幂等：已选中则不动，不与用户操作打架） */
+  useEffect(() => {
+    if (!orgParam) return;
+    setFilters((prev) => (prev.orgIds.includes(orgParam) ? prev : { ...prev, orgIds: [orgParam] }));
+    setFiltersDirty(true);
+  }, [orgParam]);
+
+  /** 同上，作用于仓库筛选 */
+  useEffect(() => {
+    if (!repoParam) return;
+    setFilters((prev) => (prev.repoIds.includes(repoParam) ? prev : { ...prev, repoIds: [repoParam] }));
+    setFiltersDirty(true);
+  }, [repoParam]);
+
+  /** 单选筛选项回写 URL：单选写参数、多选 / 清空删掉（多选无法用一个参数表达，不做编码） */
+  const syncSingleParam = (key: 'org' | 'repo', values: string[]) => {
+    const current = searchParams.get(key);
+    const next = values.length === 1 ? values[0] : null;
+    if (next === current) return;
+    const params = new URLSearchParams(searchParams);
+    if (next) params.set(key, next);
+    else params.delete(key);
+    setSearchParams(params, { replace: true });
+  };
 
   /**
    * 「组织贡献分布 + 个人贡献排行」**共用**的指标口径：每个来源一个选择器（`MetricPicker`），
@@ -289,11 +327,15 @@ export function ActivityPage() {
   const handleChange = (next: ActivityFilterState) => {
     setFilters(next);
     setFiltersDirty(true);
+    syncSingleParam('org', next.orgIds);
+    syncSingleParam('repo', next.repoIds);
   };
 
   const handleReset = () => {
     setFilters(DEFAULT_FILTERS);
     setFiltersDirty(false);
+    syncSingleParam('org', []);
+    syncSingleParam('repo', []);
   };
 
   const updatedAt = isGithub ? summary.data?.updatedAt : confluenceUpdatedAt;

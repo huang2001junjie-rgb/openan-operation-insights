@@ -16,6 +16,8 @@ import {
   ListRepoContributionsQueryDto,
   ListWikiQueryDto,
 } from './dto/activity-query.dto';
+import { ListDailyContributionsQueryDto } from './dto/list-daily-contributions-query.dto';
+import { DailyContributionsData } from '../../providers/ports/daily-contribution.port';
 
 @Controller()
 export class ActivityController {
@@ -52,6 +54,17 @@ export class ActivityController {
     @Query() query: ContributionSummaryQueryDto,
   ): Promise<ContributionSummaryData> {
     return this.activityService.getSummary(query);
+  }
+
+  /**
+   * GET /api/contributions/daily —— 日粒度贡献序列（首页「今日脉冲」）。
+   * 由 github-events.json 读时派生；日界偏移由调用方给（`tzOffsetMinutes`），后端不解析时区。
+   */
+  @Get('contributions/daily')
+  listDailyContributions(
+    @Query() query: ListDailyContributionsQueryDto,
+  ): Promise<DailyContributionsData> {
+    return this.activityService.listDailyContributions(query);
   }
 
   /** GET /api/wiki —— 社区活跃度：wiki（Confluence）工作量明细 */

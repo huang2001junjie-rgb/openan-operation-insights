@@ -19,6 +19,9 @@ export const queryKeys = {
     ['contributions', { orgIds: params.orgIds ?? [], repoIds: params.repoIds ?? [], from: params.from ?? '', to: params.to ?? '' }] as const,
   contributionSummary: (params: ActivityParams) =>
     ['contributions', 'summary', { orgIds: params.orgIds ?? [], repoIds: params.repoIds ?? [], from: params.from ?? '', to: params.to ?? '' }] as const,
+  /** 日粒度序列（首页「今日脉冲」）：日界偏移进 key，否则换日界会命中旧缓存 */
+  dailyContributions: (params: { from?: string; to?: string; tzOffsetMinutes?: number }) =>
+    ['contributions', 'daily', { from: params.from ?? '', to: params.to ?? '', tz: params.tzOffsetMinutes ?? 0 }] as const,
   wiki: (params: ActivityParams) =>
     ['wiki', { orgIds: params.orgIds ?? [], from: params.from ?? '', to: params.to ?? '' }] as const,
   confluenceAccounts: (params: ActivityParams) =>

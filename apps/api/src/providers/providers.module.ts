@@ -3,6 +3,7 @@ import { JsonConfluenceAccountProvider } from './json/json-confluence-account.pr
 import { JsonContributionProvider } from './json/json-contribution.provider';
 import { JsonContributorContributionProvider } from './json/json-contributor-contribution.provider';
 import { JsonRepoContributionProvider } from './json/json-repo-contribution.provider';
+import { JsonDailyContributionProvider } from './json/json-daily-contribution.provider';
 import { JsonRepoReleaseProvider } from './json/json-repo-release.provider';
 import { JsonHomeMetricProvider } from './json/json-home-metric.provider';
 import { JsonWikiProvider } from './json/json-wiki.provider';
@@ -15,6 +16,7 @@ import {
   CONTRIBUTION_PORT,
   CONTRIBUTOR_CONTRIBUTION_PORT,
   REPO_CONTRIBUTION_PORT,
+  DAILY_CONTRIBUTION_PORT,
   REPO_RELEASE_PORT,
   HOME_METRIC_PORT,
   WIKI_PORT,
@@ -44,6 +46,8 @@ import {
     { provide: CONTRIBUTOR_CONTRIBUTION_PORT, useClass: JsonContributorContributionProvider },
     // 仓库维度贡献（D1）：github-events.json 读时派生，恒为 JSON 读实现
     { provide: REPO_CONTRIBUTION_PORT, useClass: JsonRepoContributionProvider },
+    // 日粒度贡献：同一份事件原子事实按日分桶（首页「今日脉冲」），恒为 JSON 读实现
+    { provide: DAILY_CONTRIBUTION_PORT, useClass: JsonDailyContributionProvider },
     // 组件版本发布（ADR-0019）：github-releases.json 读时派生，恒为 JSON 读实现
     { provide: REPO_RELEASE_PORT, useClass: JsonRepoReleaseProvider },
     { provide: WIKI_PORT, useClass: JsonWikiProvider },
@@ -61,6 +65,7 @@ import {
     CONTRIBUTION_PORT,
     CONTRIBUTOR_CONTRIBUTION_PORT,
     REPO_CONTRIBUTION_PORT,
+    DAILY_CONTRIBUTION_PORT,
     REPO_RELEASE_PORT,
     WIKI_PORT,
     CONFLUENCE_ACCOUNT_PORT,

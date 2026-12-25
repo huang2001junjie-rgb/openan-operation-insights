@@ -1156,6 +1156,7 @@ erDiagram
 | 24 | GET | `/api/person-confluence-requirements` | **Confluence 需求级事实**明细（恒全历史；文件缺失降级「待采集」） | 社区活跃度 · 个人模式（ADR-0020/0021，见 5.3.21） |
 | 25 | GET | `/api/person-candidates` | 个人模式**候选池**（有任一来源贡献的自然人 + 全部账号，供选择器） | 社区活跃度 · 个人模式（ADR-0020，见 5.3.22） |
 | 26 | GET | `/api/person-rank` | **自然人跨来源排行榜矩阵**（GitHub 四项随区间 + Confluence 三项恒全历史；前端按指标排序取 Top20） | 社区活跃度 · 个人模式（ADR-0023，见 5.3.23） |
+| 27 | GET | `/api/contributions/daily` | **日粒度贡献序列**（按日分桶的 PR / 提交 / Issue / 代码行；日界偏移由调用方给） | 首页「今日脉冲」（见 5.3.24） |
 
 > 第 10～13 项为**只读**（不鉴权，但响应为 `no-store`，见 5.1 缓存头）；第 14～18 项为**写接口**，统一位于 `/api/identity/*`，需要 `X-Admin-Token`（见 5.1 与 5.3.14）。第 19 项为普通只读接口（缓存策略同 5.1 看板接口），已由 Confluence 视图账号榜直接调用（`useConfluenceAccounts` → `ConfluenceAccountRankCard`），其数据同时由 `CandidateService` 在服务端直接读取（见 5.3.11）。第 4、19 两项均按**生效归属 `effectiveOrgId`** 读时派生（人工认领优先，ADR-0010）。第 3、8、20 三项同属 **GitHub 事件明细派生族**（原子事实 `github-events.json`，见 3.12），三段数字恒等；它们与第 1 项的 `externalDeveloperCount` 一样，在事件文件缺失 / 结构非法时一并返回 `50001`。第 21 项同属 **GitHub Release 派生族**（原子事实 `github-releases.json`，见 3.13），文件缺失 / 结构非法时返回 `50001`。第 22～26 项为**个人模式（ADR-0020/0023）只读端点**：第 22、23、26 项属 GitHub 事件派生族（23、26 与 5.3.3 / 5.3.8 / 5.3.17 同区间口径），第 24 项读 ADR-0021 新增的需求级事实文件（缺失降级「待采集」而非 `50001`）；自然人不存在统一返回 `40403`（`PERSON_NOT_FOUND`）。
 
@@ -1204,7 +1205,7 @@ erDiagram
 
 #### 5.3.2 `GET /api/organizations`
 
-**用途**：获取组织档案。首页用于渲染组织墙（API 返回**全量组织**，前端按 `type` 分成「贡献组织」= `tsc` / `participant` 与「其他」= `operation` / `individual` 两个平行区块，各按运营人工指定的**展示顺序 `displayOrder`** 排列；v1.49 起每卡再按平台拆两区块：GitHub 代码量 / 提交数 / 贡献总人数，Confluence 编辑次数 / 贡献人数，各带 top3，见 ADR-0016）；社区活跃度页用于组织筛选下拉。
+**用途**：获取组织档案。首页用于渲染组织墙（API 返回**全量组织**，前端按 `type` 分成「贡献组织」= `tsc` / `participant` 与「其他」= `operation` / `individual` 两个平行区块，各按运营人工指定的**展示顺序 `displayOrder`** 排列；v1.49 起每卡再按平台拆两区块：GitHub 代码量 / 提交数 / 贡献人数，Confluence 编辑次数 / 贡献人数，各带 top3，见 ADR-0016）；社区活跃度页用于组织筛选下拉。
 
 **请求参数**：
 
@@ -1220,7 +1221,7 @@ erDiagram
 | --- | --- | --- |
 | `commits` | number | **提交数**：已合并 PR 内提交总数（不含无 PR 的直推提交，口径见 §3.2）。**读时派生（ADR-0017）**：由 **GitHub 事件明细 `github-events.json`**（见 3.12）派生的账号级 `commits` 按**生效归属 `effectiveOrgId`** 求和，**不再读** `github-organizations.json`（该文件已降级为基线快照，见 §4.3）；机器人的量**计入**其归属桶；无贡献为 `0` |
 | `linesChanged` | number | **代码量**：已合并 PR 的新增 + 删除行数之和（`github.linesChanged`，与 `GET /api/contributions` 同一派生来源）；无贡献为 `0`（v1.49） |
-| `githubContributorCount` | number | **GitHub 贡献总人数**：生效归属桶内**有任一 GitHub 贡献记录**（`pullRequests` / `commits` / `issues` 任一 > 0）的非机器账号**去重数**；无贡献为 `0`。机器账号只从人物口径排除，其量仍计入 `commits` / `linesChanged`（ADR-0017 决策 5 / 11） |
+| `githubContributorCount` | number | **GitHub 贡献人数**：生效归属桶内**有任一 GitHub 贡献记录**（`pullRequests` / `commits` / `issues` 任一 > 0）的非机器账号**去重数**；无贡献为 `0`。机器账号只从人物口径排除，其量仍计入 `commits` / `linesChanged`（ADR-0017 决策 5 / 11） |
 | `confluenceEdits` | number | **Confluence 编辑次数**：编辑量（`confluence.edits`，账号级按 `effectiveOrgId` 求和的读时派生值，ADR-0010 / ADR-0011）；无记录为 `0` |
 | `confluenceContributorCount` | number | **Confluence 贡献人数**：生效归属桶内**有任一 Confluence 贡献记录**（`edits` / `requirements` / `topicShares` 任一 > 0）的账号**去重数**；无记录为 `0`（v1.49） |
 | `topContributors` | `{ github: OrganizationTopContributor[]; confluence: OrganizationTopContributor[] }` | **各维度 top3 贡献者**（ADR-0016，服务端聚合、随本接口一次下发，前端**不得**逐组织另行请求）：`github` 栏按账号级 `commits` 降序、`confluence` 栏按 `edits` 降序，**两栏归属一律按 `effectiveOrgId` 分组**（GitHub 侧口径由 ADR-0016 决策 3 的 `orgId ?? 'unattributed'` 改为生效归属，ADR-0017 修订；与 §5.3.8 分桶口径一致）；**剔除 `value = 0` 的条目**后各取前 3，并列稳定排序（保持文件原序）。**机器账号不占人物位**（§5.3.8 的端口已排除，ADR-0017 决策 5），故 bot 不会出现在任何 top3 里。每项 `OrganizationTopContributor = { name, avatarUrl?, value }`：GitHub 取账号档案的 `name` / `avatarUrl`（**档案缺失时回落事件 `author` 快照**：`name` → `login`、`avatarUrl` → 空串，见 3.12），`value = commits`；Confluence 取 `displayName`、`value = edits`，**无头像字段**（前端首字母色块降级） |
@@ -2041,6 +2042,38 @@ erDiagram
 **校验规则**：`from` 晚于 `to` → `40002`。
 
 **失败场景**：`50001` —— `github-events.json`（整文件 fail-fast）/ `github-accounts.json` / `confluence-accounts.json` / `identity-claims.json` / `persons.json` / `organizations.json`（组织名解析）任一不可读。与 5.3.19 同生共死（同一派生装配）；前端按失败卡渲染。
+
+---
+
+#### 5.3.24 `GET /api/contributions/daily` —— 日粒度贡献序列（首页「今日脉冲」）
+
+**语义**：把 GitHub 事件原子事实按**日**分桶，供首页回答「今天有没有人在写代码」。由 `github-events.json` **读时派生**、不落盘；口径与组织级 / 仓库级**同源**（作者缺失的事件整体跳过 = 人物口径；bot 的量照常计入），因此**所有日期求和 ≡ 同区间同筛选下的组织级合计**（实测全量 3,801，与 5.3.5 的 `totals.commits` 一致）。
+
+**请求参数（Query）**：
+
+| 参数 | 类型 | 必填 | 默认 | 说明 |
+| --- | --- | --- | --- | --- |
+| `orgIds` | string[] | 否 | — | 按**生效归属**收窄（与 5.3.3 同口径）；缺省 ≡ 不按组织收窄 |
+| `repoIds` | string[] | 否 | — | 按仓库全名收窄。⚠️ 与 5.3.17 的「不收窄、只挑行」不同：本端点是聚合口径，收窄后才能让「今日」与所选仓库一致 |
+| `from` | string (ISO 8601 时刻) | 否 | — | 下界（含），半开区间 `from <= timestamp < to`（ADR-0018）；缺省 ≡ 全量 |
+| `to` | string (ISO 8601 时刻) | 否 | — | 上界（不含）；同上 |
+| `tzOffsetMinutes` | number | 否 | `0` | **日界偏移（分钟，东为正）**。后端**不做时区解析**（ADR-0018 决策），只按该偏移做一次加法再取日期部分；前端按 Asia/Shanghai 传 `480`，缺省 `0` ≡ UTC |
+
+**响应 `data`**：`DailyContributionsData`
+
+| 字段 | 类型 | 说明 |
+| --- | --- | --- |
+| `days` | `DailyContributionBucket[]` | 只含**有事件**的日期，按 `date` 升序；无事件的日期**不补 0**（窗口由调用方决定，补 0 是前端的事） |
+| `days[].date` | string | `YYYY-MM-DD`，按 `tzOffsetMinutes` 切日 |
+| `days[].pullRequests` / `commits` / `issues` / `linesChanged` | number | 当日四项；`commits` = 当日已合并 PR 内提交总数，`linesChanged` = 当日新增 + 删除行数 |
+| `totals` | object | 区间内四项合计（≡ `days` 求和） |
+| `updatedAt` | string | `github-events.json` 信封 `updatedAt`——**「截至哪一刻的采集结果」**。⚠️ 消费方必须把它与数字成对展示：本端点不是实时流，采集停则数字停 |
+
+**校验规则**：`from` 晚于 `to` → `40002`；`tzOffsetMinutes` 超出 `[-720, 840]` → `40001`。
+
+**失败场景**：`50001` —— `github-events.json` 缺失 / 结构损坏（整文件 fail-fast），或按 `orgIds` 收窄时 `github-accounts.json` / `identity-claims.json` / `persons.json` 任一不可读。与 5.3.3 / 5.3.17 同生共死；前端按「整条隐藏」降级（首页不因它整页失败）。
+
+**实现**：`providers/ports/daily-contribution.port.ts` + `providers/json/json-daily-contribution.provider.ts`（`DAILY_CONTRIBUTION_PORT`），`ActivityController` 路由 + `ActivityService.listDailyContributions`（只做 `assertRange` 与转发）。出参类型定义在端口文件内（未并入 `contract/entities.ts`，以免与并行改动冲突）；前端镜像在 `apps/web/src/types/daily-contribution.ts`。
 
 ---
 
