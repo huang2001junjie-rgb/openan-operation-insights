@@ -10,6 +10,7 @@ import type {
   OrganizationWiki,
   RepoContribution,
 } from '@/types/contract';
+import type { DailyContributionsData } from '@/types/daily-contribution';
 
 const toParams = (params: ActivityParams) => ({
   orgIds: params.orgIds,
@@ -92,6 +93,25 @@ export function useContributionSummary(params: ActivityParams = {}, enabled = tr
         params: toParams(params),
         signal,
       }),
+    placeholderData: (previous) => previous,
+    enabled,
+  });
+}
+
+/**
+ * 日粒度贡献序列（首页「今日脉冲」）：`GET /api/contributions/daily`。
+ *
+ * - `from` / `to` 是 ISO 时刻（半开区间），`tzOffsetMinutes` 决定日界（首页传 480 = Asia/Shanghai）；
+ * - 出参只含**有事件**的日期，补 0 由调用方按窗口做（图表要连续序列，接口不该假设窗口）。
+ */
+export function useDailyContributions(
+  params: { from?: string; to?: string; tzOffsetMinutes?: number } = {},
+  enabled = true,
+) {
+  return useQuery({
+    queryKey: queryKeys.dailyContributions(params),
+    queryFn: ({ signal }) =>
+      apiGet<DailyContributionsData>('/contributions/daily', { params, signal }),
     placeholderData: (previous) => previous,
     enabled,
   });

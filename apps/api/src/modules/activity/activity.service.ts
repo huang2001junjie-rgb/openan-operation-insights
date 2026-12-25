@@ -11,12 +11,14 @@ import {
   CONFLUENCE_ACCOUNT_PORT,
   CONTRIBUTION_PORT,
   CONTRIBUTOR_CONTRIBUTION_PORT,
+  DAILY_CONTRIBUTION_PORT,
   REPO_CONTRIBUTION_PORT,
   WIKI_PORT,
 } from '../../providers/tokens';
 import { ConfluenceAccountPort } from '../../providers/ports/confluence-account.port';
 import { ContributionPort } from '../../providers/ports/contribution.port';
 import { ContributorContributionPort } from '../../providers/ports/contributor-contribution.port';
+import { DailyContributionPort, DailyContributionsData } from '../../providers/ports/daily-contribution.port';
 import { RepoContributionPort } from '../../providers/ports/repo-contribution.port';
 import { WikiPort } from '../../providers/ports/wiki.port';
 import {
@@ -27,6 +29,7 @@ import {
   ListRepoContributionsQueryDto,
   ListWikiQueryDto,
 } from './dto/activity-query.dto';
+import { ListDailyContributionsQueryDto } from './dto/list-daily-contributions-query.dto';
 
 function latestDate(dates: string[]): string {
   return dates.reduce((latest, current) => (Date.parse(current) > Date.parse(latest) ? current : latest));
@@ -43,6 +46,8 @@ export class ActivityService {
     @Inject(WIKI_PORT) private readonly wiki: WikiPort,
     @Inject(CONFLUENCE_ACCOUNT_PORT)
     private readonly confluenceAccounts: ConfluenceAccountPort,
+    @Inject(DAILY_CONTRIBUTION_PORT)
+    private readonly dailyContributions: DailyContributionPort,
   ) {}
 
   async listContributions(query: ListContributionsQueryDto): Promise<OrganizationContribution[]> {
@@ -147,6 +152,23 @@ export class ActivityService {
     });
 
     return query.limit ? sorted.slice(0, query.limit) : sorted;
+  }
+
+  /**
+   * 日粒度贡献序列（首页「今日脉冲」）：由事件原子事实读时派生。
+   * Service 只做参数校验与转发——分桶、日界偏移、筛选都在 Provider 内完成（与仓库维度同约定）。
+   */
+  async listDailyContributions(
+    query: ListDailyContributionsQueryDto,
+  ): Promise<DailyContributionsData> {
+    query.assertRange();
+    return this.dailyContributions.getDailyContributions({
+      orgIds: query.orgIds,
+      repoIds: query.repoIds,
+      from: query.from,
+      to: query.to,
+      tzOffsetMinutes: query.tzOffsetMinutes,
+    });
   }
 
   /**

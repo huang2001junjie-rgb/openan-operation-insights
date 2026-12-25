@@ -5,6 +5,8 @@ export const CONTRIBUTION_PORT = Symbol('CONTRIBUTION_PORT');
 export const CONTRIBUTOR_CONTRIBUTION_PORT = Symbol('CONTRIBUTOR_CONTRIBUTION_PORT');
 /** 仓库维度贡献（github-events.json 读时派生，不落盘） */
 export const REPO_CONTRIBUTION_PORT = Symbol('REPO_CONTRIBUTION_PORT');
+/** 日粒度贡献（github-events.json 读时派生，不落盘）：首页「今日脉冲」的日序列 */
+export const DAILY_CONTRIBUTION_PORT = Symbol('DAILY_CONTRIBUTION_PORT');
 /** 组件版本发布汇总（github-releases.json 读时派生，不落盘，ADR-0019） */
 export const REPO_RELEASE_PORT = Symbol('REPO_RELEASE_PORT');
 export const WIKI_PORT = Symbol('WIKI_PORT');

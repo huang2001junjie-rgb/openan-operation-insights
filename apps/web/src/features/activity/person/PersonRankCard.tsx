@@ -112,6 +112,16 @@ export interface PersonRankCardProps {
   source: ActivitySource;
   /** 右栏紧凑形态：更小的头像、隐藏单位、列表内滚动 */
   dense?: boolean;
+  /**
+   * 截断条数：缺省 = 固定 Top20（ADR-0025 决策 5）；**`null` = 不截断**——
+   * 组织范围收窄后 Top20 会与摘要行的人数打架（范围里 34 人却只列 20 条），故范围内全列。
+   */
+  topN?: number | null;
+  /** 范围组织名：写进卡标题，让「这是谁的范围」与路径行一致 */
+  scopeLabel?: string | null;
+  /** 空态文案覆盖（范围内没有任何自然人时说原因，而不是「暂无数据」） */
+  emptyTitle?: string;
+  emptyHint?: string;
 }
 
 /**
@@ -129,6 +139,10 @@ export function PersonRankCard({
   onSelect,
   source,
   dense = false,
+  topN,
+  scopeLabel = null,
+  emptyTitle,
+  emptyHint,
 }: PersonRankCardProps) {
   /** 两个来源各记各的指标：切来源不丢另一个来源的选择，也不需要 effect 复位 */
   const [githubMetric, setGithubMetric] = useState<GithubMetricKey>('commits');
@@ -144,14 +158,17 @@ export function PersonRankCard({
   const options: Array<{ value: MetricKey; label: string }> =
     source === 'github' ? GITHUB_OPTIONS : CONFLUENCE_OPTIONS;
 
+  /** 缺省 = 固定 Top20；显式传 `null` = 范围内全列（见 `topN` 注释） */
+  const limit = topN === undefined ? TOP_N : topN;
+
   const ranking = useMemo(
     () =>
       [...(data?.rank ?? [])]
         .map((item) => ({ item, value: valueOf(item, metric) }))
         .filter((entry) => entry.value > 0)
         .sort((a, b) => b.value - a.value || a.item.personId.localeCompare(b.item.personId))
-        .slice(0, TOP_N),
-    [data, metric],
+        .slice(0, limit ?? undefined),
+    [data, metric, limit],
   );
 
   const maxValue = ranking[0]?.value ?? 0;
@@ -160,11 +177,13 @@ export function PersonRankCard({
   return (
     <Card className="reveal">
       <CardTitle
-        title="自然人排行榜"
+        title={scopeLabel ? `自然人排行榜 · ${scopeLabel}` : '自然人排行榜'}
         description={
           dense
-            ? `前 ${TOP_N} 位 · 点击条目选中`
-            : `跨来源（GitHub + Wiki）按所选指标展示前 ${TOP_N} 位自然人；点击条目选中该自然人`
+            ? limit === null
+              ? `${ranking.length} 位 · 点击条目选中`
+              : `前 ${limit} 位 · 点击条目选中`
+            : `跨来源（GitHub + Wiki）按所选指标展示${limit === null ? `范围内 ${ranking.length} 位` : `前 ${limit} 位`}自然人；点击条目选中该自然人`
         }
         icon={<IconSparkle width={16} height={16} />}
         /* 紧凑形态（右栏）放不下「标题 + 指标切换」并排：切换器改到标题下方，避免标题被截成「自然人…」 */
@@ -191,8 +210,8 @@ export function PersonRankCard({
           isEmpty={ranking.length === 0}
           onRetry={onRetry}
           compact
-          emptyTitle="当前指标下暂无自然人贡献数据"
-          emptyHint="切换其他指标，或调整区间后再看。"
+          emptyTitle={emptyTitle ?? '当前指标下暂无自然人贡献数据'}
+          emptyHint={emptyHint ?? '切换其他指标，或调整区间后再看。'}
           skeleton={
             <div className="space-y-3.5 pt-1">
               {Array.from({ length: 6 }).map((_, index) => (

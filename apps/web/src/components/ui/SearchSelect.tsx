@@ -88,9 +88,12 @@ export function SearchSelect({
   }, [open]);
 
   const filtered = useMemo(() => {
+    // 空分组一律不渲染（无关键字时也要过滤）：范围内某一来源没有任何候选时，
+    // 留一个只有组名的空标题只会让读者去找不存在的条目
+    const nonEmpty = groups.filter((group) => group.options.length > 0);
     const kw = keyword.trim().toLowerCase();
-    if (!kw) return groups;
-    return groups
+    if (!kw) return nonEmpty;
+    return nonEmpty
       .map((group) => ({
         label: group.label,
         options: group.options.filter(

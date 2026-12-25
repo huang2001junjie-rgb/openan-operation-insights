@@ -4,6 +4,7 @@ import { Card, CardTitle } from '@/components/ui/Card';
 import { SkeletonTable } from '@/components/ui/Skeleton';
 import { IconConfluence, IconExternal } from '@/components/icons';
 import { formatDateTime, formatNumber } from '@/lib/format';
+import type { ReactNode } from 'react';
 import type { PersonConfluenceRequirementsData } from '@/types/contract';
 
 /**
@@ -19,6 +20,8 @@ export function PersonConfluenceRequirementsCard({
   onRetry,
   /** 账号下钻模式：需求表上方展示 wiki 基本信息（需求 / 议题分享 / 编辑量，恒全历史） */
   showSummary = false,
+  /** 标题右侧的动作（如未认领账号的「去认领」入口） */
+  titleAction,
 }: {
   title: string;
   data: PersonConfluenceRequirementsData | undefined;
@@ -27,6 +30,7 @@ export function PersonConfluenceRequirementsCard({
   error?: unknown;
   onRetry?: () => void;
   showSummary?: boolean;
+  titleAction?: ReactNode;
 }) {
   const pendingCollection = !isLoading && !isError && data !== undefined && data.updatedAt === null;
 
@@ -37,6 +41,7 @@ export function PersonConfluenceRequirementsCard({
           title={title}
           description="需求行事实（Requirement Proposal 表格联系人 × @），恒全历史；链接直达 Confluence 原页"
           icon={<IconConfluence width={16} height={16} />}
+          action={titleAction}
           size="lg"
         />
       </div>
