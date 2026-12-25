@@ -61,19 +61,26 @@ export function CodeMetricSelect({
 
   return (
     <div ref={containerRef} className="relative inline-block">
+      {/* 触发器要看起来像控件：有边框、有底色，用户才知道这里能点（纯文本 + 箭头太容易被当成标签） */}
       <button
         type="button"
         aria-haspopup="listbox"
         aria-expanded={open}
-        aria-label={`代码量口径：${current.label}`}
+        aria-label={`代码量口径：${current.label}（点击切换提交数 / 代码行数）`}
+        title="点击切换口径：提交数 / 代码行数"
         onClick={() => setOpen((prev) => !prev)}
-        className="inline-flex items-center gap-1 rounded-md text-xs font-medium text-slate-500 transition-colors hover:text-brand-600 sm:text-sm"
+        className={cn(
+          'inline-flex items-center gap-1.5 rounded-lg border bg-white px-2.5 py-1 text-xs font-medium shadow-[0_1px_2px_rgba(22,35,61,0.06)] transition-colors sm:text-sm',
+          'border-ink-950/20 text-slate-400',
+          'hover:border-brand-400/70 hover:bg-brand-50 hover:text-brand-600',
+          open && 'border-brand-500/70 bg-brand-50 text-brand-700',
+        )}
       >
         {current.label}
         <IconChevronDown
           width={13}
           height={13}
-          className={cn('transition-transform duration-150', open && 'rotate-180')}
+          className={cn('shrink-0 transition-transform duration-150', open && 'rotate-180')}
         />
       </button>
 
