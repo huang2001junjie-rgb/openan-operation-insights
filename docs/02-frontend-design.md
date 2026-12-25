@@ -92,7 +92,7 @@ Routes 结构示意（实现时以此为准）：
 | 代码量 | `GET /api/contributions/summary`（**不带区间** ≡ 全量）→ `totals.commits` | 同上 |
 | 伙伴单位 | `GET /api/home/summary` → `partnerCount` | 台账带**首位**（运营要求伙伴单位放最左）；其余三个数字依次为社区贡献人数 / 组件数 / 代码量 |
 | 社区峰会 / 应用案例 / 独立开发者 | `summitCount` / `useCaseCount` / `externalDeveloperCount` | 台账带下方一行小字 |
-| 今日脉冲 | `GET /api/contributions/daily`（窗口 = 近 30 天 `[今天-29 零点, 明天零点)`，`tzOffsetMinutes=480`）+ 第二次同端点查询（昨日零点 → 昨日**同一钟点**，算「较昨日同期」） | `TodayPulse`：今日提交数 + 「截至 MM-DD HH:mm 采集」+ 「较昨日同期 ±N」+ 近 30 天柱（柱高 = 当日提交数，今天的柱加深）。⚠️ 采集早于今天时显示「今日尚未采集」，不把 0 当成「没人提交」；端点出错时整条隐藏 |
+| 今日脉冲 | `GET /api/contributions/daily`（窗口 = 近 30 天 `[今天-29 零点, 明天零点)`，`tzOffsetMinutes=480`）+ 第二次同端点查询（昨日零点 → 昨日**同一钟点**，算「较昨日同期」） | `TodayPulse`：今日提交数 + 「截至 MM-DD HH:mm 采集」+ 「较昨日同期 ±N」+ 近 30 天柱（柱高 = 当日提交数，今天的柱加深）。⚠️ 展示口径随数据新鲜度切换：今天已采集 → 「今日提交」+ 较昨日同期；今天尚未采集 → 改看「昨日提交」并写明今日尚未采集（GitHub 每 6 小时采集一次，今日首次刷新之前「今日」几乎必然是 0）；连昨日都没采 → 不给数字只给告警；端点出错时整条隐藏 |
 | 组件版图 | `GET /api/repo-contributions`（全量）→ 每仓 `github.commits` | 矩形树图（`features/home/treemap.ts` 二叉切分）：面积 ∝ 提交数，色深 = 相对最大值；占比 < 1.5% 的组件并入「其余 N 个组件」；点击跳 `/activity?repo=<repoId>` |
 | 社区名册 | `/api/identity/persons` 按 `orgId` 分簇、按人数降序，未归属单列末尾 | 单位点阵：一个点 = 一位自然人（同尺寸，不排贡献名次）；簇头「色点 + 组织名 + 人数」可点开人员名单；悬停 / 聚焦在右上角读出「姓名 · 组织 · 已认领账号数」；点击跳 `/activity?mode=person&person=<personId>` |
 

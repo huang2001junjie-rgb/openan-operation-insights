@@ -53,8 +53,8 @@ const METRIC_DEFINITIONS: Array<{ term: string; def: string }> = [
     def: '已合并 PR 内的提交总数（github.commits）按生效归属求和，含机器账号提交；由事件明细读时派生。本页恒为累计值（全量口径）',
   },
   {
-    term: '今日提交',
-    def: '**今日（北京时间）已合并 PR 内的提交数**，由事件明细按日分桶读时派生（`GET /api/contributions/daily`，日界偏移由前端给 480）。⚠️ **不是实时流**：数字恒与「截至 HH:mm 采集」成对展示；最近一次采集早于今天时显示「今日尚未采集」，不把 0 当成「今天没人提交」。「较昨日同期」比的是昨日**同一时刻之前**的量，不是昨日全天',
+    term: '今日提交 / 昨日提交',
+    def: '按日分桶的已合并 PR 内提交数（`GET /api/contributions/daily`，日界偏移由前端给 480 = 北京时间）。**展示口径随数据新鲜度切换**：今天已采集 → 「今日提交」（截至采集时刻）+「较昨日同期」；今天尚未采集 → 改看「昨日提交」并写明今日尚未采集（GitHub 每 6 小时采集一次，今日首次刷新之前「今日」几乎必然是 0，那是「还没采」不是「没人写」）；连昨日都没采 → 不给数字，只给告警。⚠️ **不是实时流**：数字恒与「截至 HH:mm 采集」成对出现。「较昨日同期」比的是昨日**同一时刻之前**的量，不是昨日全天',
   },
   {
     term: '伙伴单位',
@@ -181,7 +181,7 @@ export function HomePage() {
     asOfMs !== undefined && asOfMs >= shanghaiStartOfDay(pulseWindow.today),
   );
 
-  /** 近 30 天连续序列（补 0）+ 今日值 */
+  /** 近 30 天连续序列（前端补 0；今日 / 昨日值由 `TodayPulse` 按新鲜度自己取） */
   const pulse = useMemo(() => {
     if (daily.isError) return undefined;
     const byDate = new Map((daily.data?.days ?? []).map((bucket) => [bucket.date, bucket.commits]));
@@ -190,10 +190,8 @@ export function HomePage() {
       const date = shiftDate(pulseWindow.today, -index);
       series.push({ date, commits: byDate.get(date) ?? 0 });
     }
-    const todayCommits = byDate.get(pulseWindow.today) ?? 0;
     return {
       series,
-      todayCommits,
       yesterdaySameTime: yesterdaySameTime.data?.totals.commits,
       asOfMs,
       todayDate: pulseWindow.today,

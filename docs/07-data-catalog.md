@@ -42,7 +42,7 @@ flowchart LR
 | H8 | 社区贡献人数（自然人总数） | 身份匹配控制台维护的**自然人**档案总数（`persons.json` 全量，含未归属组织的）。⚠️ 与组织卡「贡献人数」（平台账号去重数）**不是同一口径**，不可横向比 | ➖ | 派生（`GET /api/identity/persons` 条数） |
 | H9 | 组件数 | 采集范围内的仓库（组件）总数：取 `github-releases.json` 的 `repositories` 清单长度，**含尚无任何贡献事件的仓库**（与版本发布页分母同源） | ➖ | 派生（`GET /api/repo-releases` → `totalInScope`） |
 | H10 | 代码量（累计提交数） | 已合并 PR 内提交总数按生效归属求和（**含机器账号**），全量口径 | ➖ | 派生（**P9 事件明细** → `GET /api/contributions/summary`） |
-| H11 | 今日脉冲（日粒度提交序列） | 近 30 天每日提交数 + 今日值 + 「较昨日同期」。⚠️ **不是实时流**：数字必须与 `updatedAt`（采集时刻）成对展示；采集早于今天时显示「今日尚未采集」而不是把 0 当成「没人提交」。日界按 Asia/Shanghai，由前端传 `tzOffsetMinutes=480` | ➖ | 派生（**P9 事件明细** → `GET /api/contributions/daily`，见 04 §5.3.24） |
+| H11 | 今日脉冲（日粒度提交序列） | 近 30 天每日提交数 + 今日值 + 「较昨日同期」。⚠️ **不是实时流**（GitHub 每 6 小时采集一次）：数字必须与 `updatedAt`（采集时刻）成对展示；**今日首次刷新之前改看「昨日提交」**（今日几乎必然是 0，那是「还没采」不是「没人写」），连昨日都没采时不给数字只给告警。日界按 Asia/Shanghai，由前端传 `tzOffsetMinutes=480` | ➖ | 派生（**P9 事件明细** → `GET /api/contributions/daily`，见 04 §5.3.24） |
 
 ### 1.2 社区活跃度 `/activity`
 

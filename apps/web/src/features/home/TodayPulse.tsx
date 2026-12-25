@@ -1,16 +1,21 @@
 import { cn } from '@/lib/cn';
 import { formatNumber } from '@/lib/format';
-import { shanghaiClock, shanghaiDate, shortDate } from './daily';
+import { shanghaiClock, shanghaiDate, shiftDate, shortDate } from './daily';
 
 /**
- * 「今日脉冲」：把「今天有没有人在写代码」这件事放到首页。
+ * 「今日脉冲」：把「最近有没有人在写代码」这件事放到首页。
  *
- * 三条设计约束：
- * 1. **不谎报实时**：数据是采集器按轮落盘的，所以永远成对给出「数字 + 截至哪一刻采集」；
- *    若最近一次采集早于今天，直接说「今日尚未采集」，而不是把 0 当成「今天没人提交」。
- * 2. **同比要同口径**：「较昨日同期」比的是**昨日同一时刻之前**的量，不是昨日全天——
+ * 四条设计约束：
+ * 1. **不谎报实时**：数据是采集器按轮落盘的（GitHub 每 6 小时一次），所以数字永远成对给出
+ *    「截至哪一刻采集」；采集停则数字停。
+ * 2. **不拿 0 冒充「没人提交」**：采集早于今天时，**改看昨日**——今日首次刷新之前「今日提交」
+ *    几乎必然是 0，那是「还没采」不是「没人写」。展示口径随数据新鲜度切换：
+ *    - 今天已采集 → **今日提交**（截至采集时刻）+ 较昨日同期；
+ *    - 今天尚未采集、昨日已采 → **昨日提交**（截至采集时刻的累计），并写明今日尚未采集；
+ *    - 连昨日都没采（数据停超过一天）→ 不给数字，只给告警文案。
+ * 3. **同比要同口径**：「较昨日同期」比的是**昨日同一时刻之前**的量，不是昨日全天——
  *    拿今天的半天比昨天的全天会稳定地得出「下降」的假结论。
- * 3. **主数字用提交数**：行数容易被单个大 PR 支配，曲线会失真。
+ * 4. **主数字用提交数**：行数容易被单个大 PR 支配，曲线会失真。
  */
 
 export interface PulsePoint {
@@ -21,8 +26,6 @@ export interface PulsePoint {
 export interface TodayPulseProps {
   /** 近 N 天序列（已补 0，升序，末位为今天） */
   series: PulsePoint[];
-  /** 今日提交数（截至采集时刻） */
-  todayCommits: number;
   /** 昨日同一时刻之前的提交数；不可比时为 undefined */
   yesterdaySameTime?: number;
   /** 采集时刻（`github-events.json` 信封 `updatedAt`） */
@@ -33,9 +36,10 @@ export interface TodayPulseProps {
   isError: boolean;
 }
 
+type Mode = 'today' | 'yesterday' | 'stale';
+
 export function TodayPulse({
   series,
-  todayCommits,
   yesterdaySameTime,
   asOfMs,
   todayDate,
@@ -45,26 +49,41 @@ export function TodayPulse({
   if (isError) return null;
 
   const asOfDate = asOfMs === undefined ? '' : shanghaiDate(asOfMs);
-  /** 采集早于今天 ⇒ 今天的 0 是「还没采」，不是「没人提交」 */
-  const stale = asOfMs !== undefined && asOfDate < todayDate;
+  const yesterdayDate = shiftDate(todayDate, -1);
+
+  const mode: Mode =
+    asOfMs === undefined ? 'today' : asOfDate === todayDate ? 'today' : asOfDate === yesterdayDate ? 'yesterday' : 'stale';
+
+  const byDate = new Map(series.map((point) => [point.date, point.commits]));
+  const todayCommits = byDate.get(todayDate) ?? 0;
+  const yesterdayCommits = byDate.get(yesterdayDate) ?? 0;
+
+  const shownCommits = mode === 'today' ? todayCommits : yesterdayCommits;
+  const focusDate = mode === 'today' ? todayDate : yesterdayDate;
   const max = series.reduce((m, point) => Math.max(m, point.commits), 0);
 
   const delta =
-    stale || yesterdaySameTime === undefined ? undefined : todayCommits - yesterdaySameTime;
+    mode === 'today' && yesterdaySameTime !== undefined ? todayCommits - yesterdaySameTime : undefined;
 
   return (
     <div className="flex flex-wrap items-end justify-between gap-x-8 gap-y-4">
       <div className="min-w-0">
-        <p className="text-xs font-medium text-slate-500 sm:text-sm">今日提交</p>
+        <p className="text-xs font-medium text-slate-500 sm:text-sm">
+          {mode === 'today' ? '今日提交' : mode === 'yesterday' ? '昨日提交' : '近期提交'}
+        </p>
         <p className="mt-1.5 flex flex-wrap items-baseline gap-x-2 gap-y-1">
           {isLoading ? (
             <span className="skeleton inline-block h-8 w-16" aria-hidden />
+          ) : mode === 'stale' ? (
+            <span className="font-display text-3xl font-semibold leading-none tracking-tight text-slate-400">
+              —
+            </span>
           ) : (
             <span className="numeric font-display text-3xl font-semibold leading-none tracking-tight text-slate-50">
-              {formatNumber(todayCommits)}
+              {formatNumber(shownCommits)}
             </span>
           )}
-          <span className="text-xs text-slate-500">次</span>
+          {mode === 'stale' ? null : <span className="text-xs text-slate-500">次</span>}
           {delta === undefined ? null : (
             <span
               className={cn(
@@ -79,9 +98,11 @@ export function TodayPulse({
         <p className="mt-1.5 text-[0.7rem] text-slate-500">
           {asOfMs === undefined
             ? '采集时间加载中…'
-            : stale
-              ? `最近一次采集 ${shortDate(asOfDate)} ${shanghaiClock(asOfMs)}，今日尚未采集`
-              : `截至 ${shortDate(asOfDate)} ${shanghaiClock(asOfMs)} 采集（北京时间）`}
+            : mode === 'today'
+              ? `截至 ${shortDate(asOfDate)} ${shanghaiClock(asOfMs)} 采集（北京时间）`
+              : mode === 'yesterday'
+                ? `今日尚未采集 · 昨日数据截至 ${shortDate(asOfDate)} ${shanghaiClock(asOfMs)}`
+                : `最近一次采集 ${shortDate(asOfDate)} ${shanghaiClock(asOfMs)}，已超过一天未采集`}
         </p>
       </div>
 
@@ -99,11 +120,11 @@ export function TodayPulse({
           </div>
           <div
             role="img"
-            aria-label={`近 ${series.length} 天每日提交数，今天 ${todayCommits} 次`}
+            aria-label={`近 ${series.length} 天每日提交数`}
             className="mt-2 flex h-14 items-end gap-[2px]"
           >
             {series.map((point) => {
-              const isToday = point.date === todayDate;
+              const focused = point.date === focusDate && mode !== 'stale';
               const height = max > 0 ? Math.max(2, Math.round((point.commits / max) * 56)) : 2;
               return (
                 <span
@@ -112,7 +133,7 @@ export function TodayPulse({
                   style={{ height: `${height}px` }}
                   className={cn(
                     'min-w-[3px] flex-1 rounded-t-[2px] transition-colors duration-150',
-                    isToday ? 'bg-brand-600' : 'bg-brand-500/30 hover:bg-brand-500/55',
+                    focused ? 'bg-brand-600' : 'bg-brand-500/30 hover:bg-brand-500/55',
                   )}
                 />
               );
