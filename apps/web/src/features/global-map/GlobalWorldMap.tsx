@@ -22,7 +22,7 @@ function ensureMapRegistered() {
 
 export type MapMode = 'partners' | 'sites' | 'summits';
 
-/** 各类别的标点样式（与侧栏圆点、Segmented 语义一致） */
+/** 各类别的标点样式（与国家索引色条、Segmented 语义一致） */
 const MODE_STYLE: Record<
   MapMode,
   { color: string; ripple: boolean }
@@ -31,6 +31,20 @@ const MODE_STYLE: Record<
   sites: { color: '#14b8a6', ripple: true },
   summits: { color: '#f59e0b', ripple: false },
 };
+
+/** 图版陆地底色：浅色图版（白底）上，陆地取主题分隔线灰，高亮国家用视图主色淡染 */
+const LAND_COLOR = '#e6eaf2';
+const LAND_HOVER_COLOR = '#d8dfea';
+const LAND_BORDER = 'rgba(22,35,61,0.16)';
+
+/** #rrggbb → rgba(...)，用于按当前视图主色给国家上高亮 */
+function withAlpha(hex: string, alpha: number): string {
+  const value = hex.replace('#', '');
+  const r = Number.parseInt(value.slice(0, 2), 16);
+  const g = Number.parseInt(value.slice(2, 4), 16);
+  const b = Number.parseInt(value.slice(4, 6), 16);
+  return `rgba(${r},${g},${b},${alpha})`;
+}
 
 const POINTS_BY_MODE: Record<MapMode, MapPoint[]> = {
   partners: [],
@@ -43,8 +57,10 @@ interface GlobalWorldMapProps {
   partners: OrganizationCard[];
   /** 当前地图展示类别：合作伙伴 / 局点 / 参会 各一张地图，由页面切换 */
   mode: MapMode;
-  /** 侧栏当前聚焦的国家（可选）：仅高亮该国的标点 */
+  /** 国家索引当前聚焦的国家（可选）：仅高亮该国的标点 */
   focusedCountry: string | null;
+  /** 画布高度，交给外层容器决定（默认 380） */
+  height?: number | string;
 }
 
 function resolvePartnerPoints(partners: OrganizationCard[]): MapPoint[] {
@@ -71,11 +87,11 @@ function tooltipRow(p: MapPoint, color: string): string {
 
 /**
  * 全球视角世界地图（单类别）：
- * - 当前类别的所在国家整体高亮，其余国家浅灰底；
+ * - 浅色图版上，当前类别的所在国家按类别主色淡染高亮，其余国家为浅灰陆地；
  * - 悬停国家按国家聚合直接显示条目（名称 + logo + 城市）；
  * - GeoJSON 本地打包，局域网离线可渲染。
  */
-export function GlobalWorldMap({ partners, mode, focusedCountry }: GlobalWorldMapProps) {
+export function GlobalWorldMap({ partners, mode, focusedCountry, height = 380 }: GlobalWorldMapProps) {
   ensureMapRegistered();
 
   const partnerPoints = useMemo(() => resolvePartnerPoints(partners), [partners]);
@@ -91,8 +107,8 @@ export function GlobalWorldMap({ partners, mode, focusedCountry }: GlobalWorldMa
   const option = useMemo<EChartsCoreOption>(() => {
     const regions = highlightedCountries.map((name) => ({
       name,
-      itemStyle: { areaColor: 'rgba(75,150,255,0.30)' },
-      emphasis: { itemStyle: { areaColor: 'rgba(75,150,255,0.45)' } },
+      itemStyle: { areaColor: withAlpha(style.color, 0.26) },
+      emphasis: { itemStyle: { areaColor: withAlpha(style.color, 0.4) } },
     }));
 
     const points = activePoints.filter((p) => !focusedCountry || p.country === focusedCountry);
@@ -139,13 +155,13 @@ export function GlobalWorldMap({ partners, mode, focusedCountry }: GlobalWorldMa
         },
         label: { show: false },
         itemStyle: {
-          areaColor: 'rgba(103,116,138,0.10)',
-          borderColor: 'rgba(22,35,61,0.16)',
+          areaColor: LAND_COLOR,
+          borderColor: LAND_BORDER,
           borderWidth: 0.6,
         },
         emphasis: {
           label: { show: false },
-          itemStyle: { areaColor: 'rgba(103,116,138,0.18)' },
+          itemStyle: { areaColor: LAND_HOVER_COLOR },
         },
         regions,
       },
@@ -156,9 +172,9 @@ export function GlobalWorldMap({ partners, mode, focusedCountry }: GlobalWorldMa
               type: 'effectScatter',
               coordinateSystem: 'geo',
               data: points.map((p) => ({ name: p.name, value: [...p.coord, 1] as number[] })),
-              symbolSize: 10,
+              symbolSize: 11,
               rippleEffect: { brushType: 'stroke', scale: 3 },
-              itemStyle: { color: style.color, borderColor: '#fff', borderWidth: 1 },
+              itemStyle: { color: style.color, borderColor: '#ffffff', borderWidth: 1.5 },
               emphasis: { scale: 1.6 },
               zlevel: 3,
             }
@@ -167,8 +183,8 @@ export function GlobalWorldMap({ partners, mode, focusedCountry }: GlobalWorldMa
               type: 'scatter',
               coordinateSystem: 'geo',
               data: points.map((p) => ({ name: p.name, value: [...p.coord, 1] as number[] })),
-              symbolSize: 10,
-              itemStyle: { color: style.color, borderColor: '#fff', borderWidth: 1 },
+              symbolSize: 11,
+              itemStyle: { color: style.color, borderColor: '#ffffff', borderWidth: 1.5 },
               emphasis: { scale: 1.6 },
               zlevel: 2,
             },
@@ -176,5 +192,5 @@ export function GlobalWorldMap({ partners, mode, focusedCountry }: GlobalWorldMa
     };
   }, [highlightedCountries, focusedCountry, activePoints, style]);
 
-  return <EChart option={option} height={380} ariaLabel="全球视角世界地图" />;
+  return <EChart option={option} height={height} ariaLabel="全球视角世界地图" />;
 }
