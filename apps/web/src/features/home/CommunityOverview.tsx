@@ -1,6 +1,8 @@
+import { type ReactNode } from 'react';
 import { Skeleton } from '@/components/ui/Skeleton';
 import { formatNumber } from '@/lib/format';
 import { ComponentTreemap } from './ComponentTreemap';
+import type { CodeMetric } from './CodeMetricSelect';
 import { PersonUnitChart, type RosterGroup } from './PersonUnitChart';
 import { TodayPulse, type TodayPulseProps } from './TodayPulse';
 import type { RepoContribution } from '@/types/contract';
@@ -27,6 +29,8 @@ interface Figure {
   value?: number;
   isLoading: boolean;
   isError: boolean;
+  /** 传入时用它顶替纯文本标签（「代码量」这一格是口径下拉，标签即口径） */
+  control?: ReactNode;
 }
 
 export interface OverviewMinorStat {
@@ -40,7 +44,9 @@ export interface OverviewMinorStat {
 function LedgerItem({ figure }: { figure: Figure }) {
   return (
     <div className="min-w-0 sm:border-l sm:border-ink-950/[0.1] sm:pl-6 sm:first:border-l-0 sm:first:pl-0">
-      <p className="text-xs font-medium text-slate-500 sm:text-sm">{figure.label}</p>
+      {figure.control ?? (
+        <p className="text-xs font-medium text-slate-500 sm:text-sm">{figure.label}</p>
+      )}
       {/* 用 div 而非 p：加载态骨架是 <div>，放进 <p> 会触发 validateDOMNesting 警告 */}
       <div className="mt-2 flex flex-wrap items-baseline gap-x-2 gap-y-1" title={figure.hint}>
         {figure.isLoading ? (
@@ -67,6 +73,7 @@ export function CommunityOverview({
   repos,
   reposLoading,
   reposError,
+  codeMetric,
 }: {
   figures: Figure[];
   minorStats: OverviewMinorStat[];
@@ -77,6 +84,8 @@ export function CommunityOverview({
   repos: RepoContribution[];
   reposLoading: boolean;
   reposError: boolean;
+  /** 「代码量」口径（提交数 / 代码行数）：台账第 4 格、今日脉冲、组件版图共用同一个开关 */
+  codeMetric: CodeMetric;
 }) {
   return (
     <section aria-label="社区运营概览" className="space-y-6">
@@ -109,7 +118,12 @@ export function CommunityOverview({
       {/* 主角：组件（树图，视觉密度高、占宽）与 人（点阵，窄栏自然换行成簇） */}
       <div className="grid grid-cols-1 gap-8 lg:grid-cols-12">
         <div className="lg:col-span-7">
-          <ComponentTreemap repos={repos} isLoading={reposLoading} isError={reposError} />
+          <ComponentTreemap
+            repos={repos}
+            isLoading={reposLoading}
+            isError={reposError}
+            metric={codeMetric}
+          />
         </div>
         <div className="lg:col-span-5">
           <PersonUnitChart groups={groups} onOpenOrg={onOpenOrg} />

@@ -5,6 +5,7 @@ import { SkeletonList } from '@/components/ui/Skeleton';
 import { IconBolt, IconChevronDown, IconChevronRight, IconLayers } from '@/components/icons';
 import { BrandMark } from '@/components/layout/BrandMark';
 import { CommunityOverview } from '@/features/home/CommunityOverview';
+import { CodeMetricSelect, codeMetricOf, type CodeMetric } from '@/features/home/CodeMetricSelect';
 import type { RosterGroup } from '@/features/home/PersonUnitChart';
 import type { PulsePoint } from '@/features/home/TodayPulse';
 import {
@@ -49,8 +50,8 @@ const METRIC_DEFINITIONS: Array<{ term: string; def: string }> = [
     def: '采集范围内的仓库（组件）总数，取 github-releases.json 的 repositories 清单长度——含尚无任何贡献事件的仓库，与版本发布页的分母同源',
   },
   {
-    term: '代码量',
-    def: '已合并 PR 内的提交总数（github.commits）按生效归属求和，含机器账号提交；由事件明细读时派生。本页恒为累计值（全量口径）',
+    term: '代码量（可选口径）',
+    def: '台账第 4 格的标签是一个**下拉**，可在「提交数（commit）」与「代码量（新增 + 删除行数）」之间切换；切换后该格数字、单位、今日脉冲与组件版图**一起换口径**（避免同屏两套口径）。两者都由事件明细读时派生、按生效归属求和、含机器账号，本页恒为累计值（全量口径）',
   },
   {
     term: '今日提交 / 昨日提交',
@@ -142,6 +143,13 @@ export function HomePage() {
   const repoContributions = useRepoContributions();
 
   /**
+   * 「代码量」这一格的口径：提交数（默认）/ 代码行数。
+   * 一个开关同时驱动台账第 4 格、今日脉冲与组件版图，避免同屏出现两套口径。
+   */
+  const [codeMetric, setCodeMetric] = useState<CodeMetric>('commits');
+  const codeMetricInfo = codeMetricOf(codeMetric);
+
+  /**
    * 今日脉冲的取数窗口（挂载时算一次，避免每次渲染都把「今天」推进一格）：
    * 近 30 天（含今天），日界按 Asia/Shanghai，半开区间 [今天-29 零点, 明天零点)。
    */
@@ -184,21 +192,42 @@ export function HomePage() {
   /** 近 30 天连续序列（前端补 0；今日 / 昨日值由 `TodayPulse` 按新鲜度自己取） */
   const pulse = useMemo(() => {
     if (daily.isError) return undefined;
-    const byDate = new Map((daily.data?.days ?? []).map((bucket) => [bucket.date, bucket.commits]));
+    const byDate = new Map(
+      (daily.data?.days ?? []).map((bucket) => [
+        bucket.date,
+        { commits: bucket.commits, lines: bucket.linesChanged },
+      ]),
+    );
     const series: PulsePoint[] = [];
     for (let index = PULSE_DAYS - 1; index >= 0; index -= 1) {
       const date = shiftDate(pulseWindow.today, -index);
-      series.push({ date, commits: byDate.get(date) ?? 0 });
+      const bucket = byDate.get(date);
+      series.push({ date, commits: bucket?.commits ?? 0, lines: bucket?.lines ?? 0 });
     }
+    const sameTimeTotals = yesterdaySameTime.data?.totals;
     return {
       series,
-      yesterdaySameTime: yesterdaySameTime.data?.totals.commits,
+      yesterdaySameTime:
+        sameTimeTotals === undefined
+          ? undefined
+          : codeMetric === 'commits'
+            ? sameTimeTotals.commits
+            : sameTimeTotals.linesChanged,
       asOfMs,
       todayDate: pulseWindow.today,
+      metric: codeMetric,
       isLoading: daily.isLoading,
       isError: daily.isError,
     };
-  }, [daily.data, daily.isLoading, daily.isError, yesterdaySameTime.data, asOfMs, pulseWindow.today]);
+  }, [
+    daily.data,
+    daily.isLoading,
+    daily.isError,
+    yesterdaySameTime.data,
+    asOfMs,
+    pulseWindow.today,
+    codeMetric,
+  ]);
 
   const [membersDrawer, setMembersDrawer] = useState<{ orgId: string; name: string } | null>(null);
 
@@ -327,12 +356,17 @@ export function HomePage() {
             isError: releases.isError,
           },
           {
-            label: '代码量',
-            unit: '次提交',
-            hint: '代码量：已合并 PR 内的提交总数（累计，含机器账号）',
-            value: commitTotals.data?.totals.commits,
+            label: codeMetricInfo.label,
+            unit: codeMetricInfo.unit,
+            hint: `${codeMetricInfo.label}：${codeMetricInfo.hint}（累计，含机器账号）`,
+            value:
+              codeMetric === 'commits'
+                ? commitTotals.data?.totals.commits
+                : commitTotals.data?.totals.linesChanged,
             isLoading: commitTotals.isLoading,
             isError: commitTotals.isError,
+            // 标签即口径：下拉直接顶替纯文本标签，切换后数字、单位、提示一起换
+            control: <CodeMetricSelect value={codeMetric} onChange={setCodeMetric} />,
           },
         ]}
         minorStats={[
@@ -364,6 +398,7 @@ export function HomePage() {
         repos={repoContributions.data ?? []}
         reposLoading={repoContributions.isLoading}
         reposError={repoContributions.isError}
+        codeMetric={codeMetric}
       />
 
       {/* ── 下一次峰会：无框横条 ─────────────────────── */}

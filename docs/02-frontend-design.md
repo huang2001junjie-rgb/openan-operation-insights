@@ -89,11 +89,11 @@ Routes 结构示意（实现时以此为准）：
 | --- | --- | --- |
 | 社区贡献人数（自然人） | `GET /api/identity/persons` 的条数（**全部自然人**，含未归属组织者） | 台账行：`label` + `font-display` 数字 + 单位；hover `title` 给出口径 |
 | 组件数 | `GET /api/repo-releases` → `totalInScope`（采集范围内仓库总数，含无贡献事件的仓库） | 同上 |
-| 代码量 | `GET /api/contributions/summary`（**不带区间** ≡ 全量）→ `totals.commits` | 同上 |
+| 代码量（**可选口径**） | `GET /api/contributions/summary`（**不带区间** ≡ 全量）→ `totals.commits` 或 `totals.linesChanged` | 标签本身是下拉（`CodeMetricSelect`）：「提交数（次提交）」/「代码量（行）」。**一个开关同时驱动这一格、今日脉冲与组件版图**（口径只存一处，避免同屏两套口径）；选项里带单位与口径说明 |
 | 伙伴单位 | `GET /api/home/summary` → `partnerCount` | 台账带**首位**（运营要求伙伴单位放最左）；其余三个数字依次为社区贡献人数 / 组件数 / 代码量 |
 | 社区峰会 / 应用案例 / 独立开发者 | `summitCount` / `useCaseCount` / `externalDeveloperCount` | 台账带下方一行小字 |
-| 今日脉冲 | `GET /api/contributions/daily`（窗口 = 近 30 天 `[今天-29 零点, 明天零点)`，`tzOffsetMinutes=480`）+ 第二次同端点查询（昨日零点 → 昨日**同一钟点**，算「较昨日同期」） | `TodayPulse`：今日提交数 + 「截至 MM-DD HH:mm 采集」+ 「较昨日同期 ±N」+ 近 30 天柱（柱高 = 当日提交数，今天的柱加深）。⚠️ 展示口径随数据新鲜度切换：今天已采集 → 「今日提交」+ 较昨日同期；今天尚未采集 → 改看「昨日提交」并写明今日尚未采集（GitHub 每 6 小时采集一次，今日首次刷新之前「今日」几乎必然是 0）；连昨日都没采 → 不给数字只给告警；端点出错时整条隐藏 |
-| 组件版图 | `GET /api/repo-contributions`（全量）→ 每仓 `github.commits` | 矩形树图（`features/home/treemap.ts` 二叉切分）：面积 ∝ 提交数，色深 = 相对最大值；占比 < 1.5% 的组件并入「其余 N 个组件」；点击跳 `/activity?repo=<repoId>` |
+| 今日脉冲 | `GET /api/contributions/daily`（窗口 = 近 30 天 `[今天-29 零点, 明天零点)`，`tzOffsetMinutes=480`）+ 第二次同端点查询（昨日零点 → 昨日**同一钟点**，算「较昨日同期」） | `TodayPulse`：今日量 + 「截至 MM-DD HH:mm 采集」+ 「较昨日同期 ±N」+ 近 30 天柱（柱高 = 当日量，焦点日的柱加深）。**跟随代码量口径**（提交数 / 代码行数）。⚠️ 展示口径随数据新鲜度切换：今天已采集 → 「今日」+ 较昨日同期；今天尚未采集 → 改看「昨日」并写明今日尚未采集（GitHub 每 6 小时采集一次，今日首次刷新之前「今日」几乎必然是 0）；连昨日都没采 → 不给数字只给告警；端点出错时整条隐藏 |
+| 组件版图 | `GET /api/repo-contributions`（全量）→ 每仓 `github.commits` / `github.linesChanged`（跟随代码量口径） | 矩形树图（`features/home/treemap.ts` 二叉切分）：面积 ∝ 所选口径，色深 = 相对最大值；占比 < 1.5% 的组件并入「其余 N 个组件」；点击跳 `/activity?repo=<repoId>` |
 | 社区名册 | `/api/identity/persons` 按 `orgId` 分簇、按人数降序，未归属单列末尾 | 单位点阵：一个点 = 一位自然人（同尺寸，不排贡献名次）；簇头「色点 + 组织名 + 人数」可点开人员名单；悬停 / 聚焦在右上角读出「姓名 · 组织 · 已认领账号数」；点击跳 `/activity?mode=person&person=<personId>` |
 
 各数字**独立降级**：单个来源加载中显示行内骨架、出错显示「—」，不连累整段；全部数字**无环比角标**（呈现层不渲染 `delta` / `deltaDirection`，出参字段保留）。点阵颜色只标**组织**（5 档低饱和色循环，未归属用中性灰），树图颜色只标**相对量级**——两套编码互不串味。自然人档案本身不带头像（`persons.json` 无 `avatarUrl`），故点阵统一用纯色点，不硬凑头像。
