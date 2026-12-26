@@ -13,11 +13,16 @@ import {
 } from '@/hooks/usePerson';
 import type { Organization, PersonCandidatesData } from '@/types/contract';
 import { ActivityViewSummary, type ActivitySource } from '../ActivityViewSpine';
+import { rankEntries, rankPositionOf } from '../ranking';
 import { PersonConfluenceRequirementsCard } from './PersonConfluenceRequirementsCard';
 import { selectionOf, type PersonSelection } from './PersonEntityPicker';
 import { PersonGithubEventsCard } from './PersonGithubEventsCard';
-import { PersonProfileCard } from './PersonProfileCard';
-import { PersonRankCard } from './PersonRankCard';
+import { PersonProfileCard, type ProfileRanks } from './PersonProfileCard';
+import {
+  PersonRankCard,
+  personRankValueOf,
+  type PersonRankMetricKey,
+} from './PersonRankCard';
 import { OrgFilterSelect } from './OrgFilterSelect';
 import { PersonSearchBox } from './PersonSearchBox';
 
@@ -273,6 +278,37 @@ export function PersonModePanel({
     return { ...data, rank: data.rank.filter((item) => item.effectiveOrgId === scopeOrgId) };
   }, [rankQuery.data, scopeOrgId]);
 
+  /**
+   * 画像各指标的「名次 / 总人数」（ADR-0027）：与右栏榜单**同一个排名函数**（`rankEntries`），
+   * 故「榜上第 N」与「卡片排名 N / M」永远对得上；分母 = 范围内全体有贡献的已认领自然人（含零值）。
+   * 指标不在矩阵里（如选中的是单个账号）时不给名次。
+   */
+  const profileRanks = useMemo<ProfileRanks | undefined>(() => {
+    if (selection?.kind !== 'person' || !scopedRank) return undefined;
+    const selectedPersonId = selection.personId;
+    const items = scopedRank.rank;
+    const positionOf = (metric: PersonRankMetricKey) =>
+      rankPositionOf(
+        rankEntries(
+          items,
+          (item) => personRankValueOf(item, metric),
+          (item) => item.personId,
+        ),
+        (item) => item.personId,
+        selectedPersonId,
+      );
+    return {
+      pullRequests: positionOf('pullRequests'),
+      commits: positionOf('commits'),
+      issues: positionOf('issues'),
+      linesChanged: positionOf('linesChanged'),
+      repos: positionOf('repos'),
+      requirements: positionOf('requirements'),
+      topicShares: positionOf('topicShares'),
+      edits: positionOf('edits'),
+    };
+  }, [scopedRank, selection]);
+
   const activePreset = RANGE_PRESETS.find((preset) => {
     const expected = presetRange(preset.key);
     return expected.from === range.from && expected.to === range.to;
@@ -419,6 +455,7 @@ export function PersonModePanel({
                 error={contributionsQuery.error}
                 onRetry={() => void contributionsQuery.refetch()}
                 organizations={organizations}
+                ranks={profileRanks}
               />
             </div>
           ) : null}

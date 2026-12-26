@@ -47,6 +47,7 @@ export class JsonConfluenceAccountProvider implements ConfluenceAccountPort {
       this.logger.warn(warning);
     }
 
+    // 认领人 `claimedBy`（ADR-0027）已由 `toConfluenceAccountViews` 一并派生，此处不再二次拼装
     if (!query.orgIds?.length) {
       return views;
     }

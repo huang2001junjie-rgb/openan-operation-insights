@@ -1155,7 +1155,7 @@ erDiagram
 | 23 | GET | `/api/person-github-events` | **GitHub 事件明细**下钻（自然人名下账号并集 / 单账号；半开区间 + `truncated`） | 社区活跃度 · 个人模式（ADR-0020，见 5.3.20） |
 | 24 | GET | `/api/person-confluence-requirements` | **Confluence 需求级事实**明细（恒全历史；文件缺失降级「待采集」） | 社区活跃度 · 个人模式（ADR-0020/0021，见 5.3.21） |
 | 25 | GET | `/api/person-candidates` | 个人模式**候选池**（有任一来源贡献的自然人 + 全部账号，供选择器） | 社区活跃度 · 个人模式（ADR-0020，见 5.3.22） |
-| 26 | GET | `/api/person-rank` | **自然人跨来源排行榜矩阵**（GitHub 四项随区间 + Confluence 三项恒全历史；前端按指标排序取 Top20） | 社区活跃度 · 个人模式（ADR-0023，见 5.3.23） |
+| 26 | GET | `/api/person-rank` | **自然人跨来源排行榜矩阵**（GitHub 五项随区间，含 `repos`；Confluence 三项恒全历史；前端按指标排序切片） | 社区活跃度 · 个人模式（ADR-0025 / ADR-0027，见 5.3.23） |
 | 27 | GET | `/api/contributions/daily` | **日粒度贡献序列**（按日分桶的 PR / 提交 / Issue / 代码行；日界偏移由调用方给） | 首页「今日脉冲」（见 5.3.24） |
 
 > 第 10～13 项为**只读**（不鉴权，但响应为 `no-store`，见 5.1 缓存头）；第 14～18 项为**写接口**，统一位于 `/api/identity/*`，需要 `X-Admin-Token`（见 5.1 与 5.3.14）。第 19 项为普通只读接口（缓存策略同 5.1 看板接口），已由 Confluence 视图账号榜直接调用（`useConfluenceAccounts` → `ConfluenceAccountRankCard`），其数据同时由 `CandidateService` 在服务端直接读取（见 5.3.11）。第 4、19 两项均按**生效归属 `effectiveOrgId`** 读时派生（人工认领优先，ADR-0010）。第 3、8、20 三项同属 **GitHub 事件明细派生族**（原子事实 `github-events.json`，见 3.12），三段数字恒等；它们与第 1 项的 `externalDeveloperCount` 一样，在事件文件缺失 / 结构非法时一并返回 `50001`。第 21 项同属 **GitHub Release 派生族**（原子事实 `github-releases.json`，见 3.13），文件缺失 / 结构非法时返回 `50001`。第 22～26 项为**个人模式（ADR-0020/0023）只读端点**：第 22、23、26 项属 GitHub 事件派生族（23、26 与 5.3.3 / 5.3.8 / 5.3.17 同区间口径），第 24 项读 ADR-0021 新增的需求级事实文件（缺失降级「待采集」而非 `50001`）；自然人不存在统一返回 `40403`（`PERSON_NOT_FOUND`）。
@@ -1482,7 +1482,8 @@ erDiagram
 | --- | --- | --- |
 | `effectiveOrgId` | string | **生效归属**：认领边派生的 `Person.orgId` → 采集口径 `orgId` → `'unattributed'`。**对外展示一律用它**；`orgId` 仅作为兜底保留在出参中 |
 | `orgSource` | `'claim' \| 'collection' \| 'unattributed'` | 生效归属的来源，用于**审计与排查**（`claim` = 人工认领优先，`collection` = 采集判定兜底，`unattributed` = 两者皆无） |
-| `personId` | string \| null | 认领到的自然人 `Person.personId`；无认领边为 `null` |
+| `personId` | string \| null | 认领到的自然人 `Person.personId`；无认领边为 `null`。⚠️ 只留**首条**认领边（ADR-0017 决策 4），多认领账号另一个人不在此字段里 |
+| `claimedBy` | `{ personId, displayName }[]` | **认领该账号的全部自然人**（ADR-0027，读时派生）：按认领边顺序、同 `personId` 去重；未认领为**空数组**。与 `personId` 是两个口径——展示用 `claimedBy`，归属判定仍用首条 |
 
 > 返回的是**在事件明细中出现过的账号**（即本轮采集范围内有已合并 PR / Issue 者）：有档案但无事件记录的账号不会出现在结果中；反之，**档案缺失的新账号也不会缺席**——由事件 `author` 快照兜底合成一条（`name` 回落 `login`、`avatarUrl` 回落空串、采集口径 `orgId` 为 `null`），故账号档案不再是出参的前置条件。**派生结果一律不落盘**（`github-accounts.json` 不新增 `personId` / `isBot` / `isIndependent` 等字段）——机器人排除与独立开发者判定均在读路径的纯函数中完成（`common/effective-org.ts` / `common/github-event-derivation.ts`），口径只有一处定义。
 >
@@ -1511,13 +1512,14 @@ erDiagram
       },
       "effectiveOrgId": "huawei",
       "orgSource": "claim",
-      "personId": "zhiqiang-tang"
+      "personId": "zhiqiang-tang",
+      "claimedBy": [{ "personId": "zhiqiang-tang", "displayName": "唐志强" }]
     }
   ]
 }
 ```
 
-**默认排序**：按 `sortBy`（默认 `commits`）**降序**，排序在服务端完成；前端在返回数据上按所选指标二次排序并取 Top 8（总量为数十条，不传接口 `limit`，避免与页面筛选参数形成第二套口径）。
+**默认排序**：按 `sortBy`（默认 `commits`）**降序**，排序在服务端完成；前端在返回数据上按所选指标二次排序并**分页**展示（每页条数可选 5 / 10 / 20、默认 10，ADR-0027——不再截断 Top 8、**保留零值**，不传接口 `limit`，避免与页面筛选参数形成第二套口径）。
 
 > **口径说明**：
 >
@@ -1840,7 +1842,7 @@ erDiagram
 
 **请求参数**：与 `/api/wiki` 相同，唯 `sortBy` 可选值为 `requirements` / `topicShares` / `edits`（**v1.24 新增 `edits`**，ADR-0016——与首页组织卡「Confluence 贡献量」及该维度 top3 口径对齐；既有取值行为不变），默认 `requirements`；`order` 默认 `desc`；`limit` 1–200。前端账号榜当前仍为客户端 `edits` 排序（见 02 §4.1），不受本参数扩展影响。
 
-**响应 `data`**：`ConfluenceAccount[]`，字段见 3.11，另附读时派生的 `effectiveOrgId` 与 `orgSource`。仅返回采集器落盘的账号级事实——每条记录**至少满足一项**：在需求表格被 @、在会议纪要 `Agenda` 段被 @、或是页面版本作者（故 `requirements` / `topicShares` / `edits` 三者可同时有 0）。
+**响应 `data`**：`ConfluenceAccount[]`，字段见 3.11，另附读时派生的 `effectiveOrgId`、`orgSource` 与**认领人 `claimedBy`**（`{ personId, displayName }[]`，ADR-0027，多认领全并、未认领为空数组）。仅返回采集器落盘的账号级事实——每条记录**至少满足一项**：在需求表格被 @、在会议纪要 `Agenda` 段被 @、或是页面版本作者（故 `requirements` / `topicShares` / `edits` 三者可同时有 0）。
 
 ```json
 {
@@ -1854,6 +1856,7 @@ erDiagram
       "orgSource": "unattributed",
       "effectiveOrgId": "unattributed",
       "personId": null,
+      "claimedBy": [],
       "confluence": { "requirements": 0, "topicShares": 0, "edits": 218 },
       "updatedAt": "2026-09-29T03:44:11.580Z"
     }
@@ -2037,7 +2040,9 @@ erDiagram
 | `from` | string (ISO 8601 时刻) | 否 | — | 下界（含）；**只作用于 GitHub 四项**，缺省 ≡ 全量 |
 | `to` | string (ISO 8601 时刻) | 否 | — | 上界（不含）；同上 |
 
-**响应 `data`**：`PersonRankData`：`rank: PersonRankItem[]`（`personId` / `displayName` / `avatarUrl` / `effectiveOrgId` / `orgName` / `github`（四项，不含 `repos`）/ `confluence`（三项恒全历史））、`updatedAt`（各来源文件时间戳的最大值）。服务端默认序：commits 降序 + requirements 降序 + personId 升序（前端按所选指标会重排，服务端序仅保证确定性）。只列「有任一来源贡献」的自然人。
+**响应 `data`**：`PersonRankData`：`rank: PersonRankItem[]`（`personId` / `displayName` / `avatarUrl` / `effectiveOrgId` / `orgName` / `github`（**五项**，ADR-0027 起含 `repos`）/ `confluence`（三项恒全历史））、`updatedAt`（各来源文件时间戳的最大值）。服务端默认序：commits 降序 + requirements 降序 + personId 升序（前端按所选指标会重排，服务端序仅保证确定性）。只列「有任一来源贡献」的自然人。
+
+> **`github.repos`（ADR-0027）**：口径与 5.3.19 画像一致 = 名下账号 `repoIds` 的**并集**大小（绝不相加）。此前该行 `github` 为 `Omit<GithubMetrics, 'repos'>`（不含 `repos`），「参与仓库」的名次因此无法在前端算出；本次为**契约追加**，向后兼容。
 
 **校验规则**：`from` 晚于 `to` → `40002`。
 

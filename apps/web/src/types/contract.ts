@@ -188,9 +188,16 @@ export type ConfluenceOrgSource = 'alias' | 'space' | 'unattributed';
 /** 读时派生的归属来源：人工认领优先 */
 export type ConfluenceEffectiveOrgSource = ConfluenceOrgSource | 'claim';
 
+/** 认领人引用（读时派生，ADR-0027）：账号 → 认领它的自然人；与只留首条的 `personId` 不同，这里全列 */
+export interface ClaimOwnerRef {
+  personId: string;
+  displayName: string;
+}
+
 /**
  * 账号级 Confluence 明细（`GET /api/confluence-accounts` 的响应条目）。
- * `effectiveOrgId` / `orgSource` / `personId` 为**读时派生**的生效值（ADR-0010）。
+ * `effectiveOrgId` / `orgSource` / `personId` 为**读时派生**的生效值（ADR-0010）；
+ * `claimedBy` 为该账号的**全部**认领人（ADR-0027）。
  */
 export interface ConfluenceAccountView {
   accountId: string;
@@ -201,6 +208,8 @@ export interface ConfluenceAccountView {
   /** 生效归属；未归属时为伪组织 `unattributed` */
   effectiveOrgId: string;
   personId: string | null;
+  /** 认领该账号的全部自然人；未认领为空数组 */
+  claimedBy: ClaimOwnerRef[];
   confluence: ConfluenceMetrics;
   updatedAt: string;
 }
@@ -236,6 +245,8 @@ export interface ContributorContributionView extends ContributorContribution {
   effectiveOrgId: string;
   orgSource: GithubOrgSource;
   personId: string | null;
+  /** 认领该账号的全部自然人（ADR-0027，读时派生）；未认领为空数组 */
+  claimedBy: ClaimOwnerRef[];
 }
 
 export interface SummitSummary {
@@ -562,8 +573,11 @@ export interface PersonRankItem {
   /** 生效归属（= Person.orgId ?? 'unattributed'） */
   effectiveOrgId: string;
   orgName: string | null;
-  /** GitHub 四项：跟随 from/to 半开区间（缺省 ≡ 全量口径） */
-  github: Omit<GithubMetrics, 'repos'>;
+  /**
+   * GitHub 指标：跟随 from/to 半开区间（缺省 ≡ 全量口径）。
+   * `repos` 自 ADR-0027 起随行给出，口径与画像一致 = 名下账号 `repoIds` 的**并集**大小。
+   */
+  github: GithubMetrics;
   /** Confluence 三项：恒全历史（无时间维度，不受区间影响） */
   confluence: ConfluenceMetrics;
 }

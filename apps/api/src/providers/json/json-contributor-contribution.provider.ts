@@ -21,6 +21,7 @@ import {
   deriveGithubFromEvents,
   filterEventsByRange,
 } from '../../common/github-event-derivation';
+import { buildClaimOwnersByKey } from '../../common/effective-org';
 import { toTimeRangeFilter } from '../../common/time-range';
 
 /**
@@ -72,14 +73,26 @@ export class JsonContributorContributionProvider implements ContributorContribut
     });
     for (const warning of derivation.warnings) this.logger.warn(warning);
 
+    // 认领人（ADR-0027）：按 githubId 全列该账号的**全部**认领边（personId 只留首条，故另建索引）
+    const ownersByGithubId = buildClaimOwnersByKey(
+      claimsEnvelope.data,
+      personsEnvelope.data,
+      'github',
+    );
+    const withOwners = (views: typeof derivation.contributors): ContributorContributionView[] =>
+      views.map((view) => ({
+        ...view,
+        claimedBy: ownersByGithubId.get(String(view.githubId).trim()) ?? [],
+      }));
+
     // 组织白名单：按生效归属（effectiveOrgId）过滤；空数组表示不过滤
     const requestedOrgs = query.orgIds ?? [];
     if (requestedOrgs.length === 0) {
-      return derivation.contributors as ContributorContributionView[];
+      return withOwners(derivation.contributors);
     }
     const whitelist = new Set(requestedOrgs);
-    return derivation.contributors.filter((view) =>
-      whitelist.has(view.effectiveOrgId),
-    ) as ContributorContributionView[];
+    return withOwners(
+      derivation.contributors.filter((view) => whitelist.has(view.effectiveOrgId)),
+    );
   }
 }

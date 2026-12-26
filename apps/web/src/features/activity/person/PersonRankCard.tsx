@@ -9,16 +9,22 @@ import { formatDateTime, formatNumber, initialsOf } from '@/lib/format';
 import type { PersonRankData, PersonRankItem } from '@/types/contract';
 import type { ActivitySource } from '../ActivityViewSpine';
 import { ORG_UNATTRIBUTED, UNATTRIBUTED_LABEL } from '../org-display';
+import { rankEntries } from '../ranking';
 
-type GithubMetricKey = 'commits' | 'pullRequests' | 'issues' | 'linesChanged';
+type GithubMetricKey = 'commits' | 'pullRequests' | 'issues' | 'linesChanged' | 'repos';
 type ConfluenceMetricKey = 'requirements' | 'topicShares' | 'edits';
 type MetricKey = GithubMetricKey | ConfluenceMetricKey;
+
+/** 榜单指标键（导出供画像卡的「排名 N / M」复用同一取值口径，避免两处各写一份） */
+export type PersonRankMetricKey = MetricKey;
 
 const GITHUB_OPTIONS: Array<{ value: GithubMetricKey; label: string }> = [
   { value: 'commits', label: '提交数' },
   { value: 'pullRequests', label: '合并 PR' },
   { value: 'issues', label: 'Issue' },
   { value: 'linesChanged', label: '代码行数' },
+  // ADR-0027：`repos`（名下账号 repoIds 并集）随 person-rank 行给出，故可进指标组
+  { value: 'repos', label: '参与仓库' },
 ];
 
 const CONFLUENCE_OPTIONS: Array<{ value: ConfluenceMetricKey; label: string }> = [
@@ -32,15 +38,20 @@ const METRIC_UNIT: Record<MetricKey, string> = {
   commits: '次提交',
   issues: '个 Issue',
   linesChanged: '行变更',
+  repos: '个仓库',
   requirements: '条需求',
   topicShares: '次分享',
   edits: '次编辑',
 };
 
-/** 固定 Top20（ADR-0025 决策）：不分页、不加载更多，契约给全量矩阵由前端按所选指标切片 */
+/**
+ * 固定 Top20（ADR-0025 决策）：不分页、不加载更多，契约给全量矩阵由前端按所选指标切片。
+ * 排序与名次自 ADR-0027 起统一走 `../ranking`：保留零值、竞争名次（与画像卡的「排名 N / M」同源）。
+ */
 const TOP_N = 20;
 
-function valueOf(item: PersonRankItem, metric: MetricKey): number {
+/** 取某自然人在某指标上的值：Confluence 三项走 `confluence`，其余走 `github`（含 `repos`） */
+export function personRankValueOf(item: PersonRankItem, metric: MetricKey): number {
   return metric === 'requirements' || metric === 'topicShares' || metric === 'edits'
     ? item.confluence[metric]
     : item.github[metric];
@@ -163,11 +174,11 @@ export function PersonRankCard({
 
   const ranking = useMemo(
     () =>
-      [...(data?.rank ?? [])]
-        .map((item) => ({ item, value: valueOf(item, metric) }))
-        .filter((entry) => entry.value > 0)
-        .sort((a, b) => b.value - a.value || a.item.personId.localeCompare(b.item.personId))
-        .slice(0, limit ?? undefined),
+      rankEntries(
+        data?.rank ?? [],
+        (item) => personRankValueOf(item, metric),
+        (item) => item.personId,
+      ).slice(0, limit ?? undefined),
     [data, metric, limit],
   );
 
@@ -210,8 +221,8 @@ export function PersonRankCard({
           isEmpty={ranking.length === 0}
           onRetry={onRetry}
           compact
-          emptyTitle={emptyTitle ?? '当前指标下暂无自然人贡献数据'}
-          emptyHint={emptyHint ?? '切换其他指标，或调整区间后再看。'}
+          emptyTitle={emptyTitle ?? '暂无自然人贡献数据'}
+          emptyHint={emptyHint ?? '调整区间或组织范围后再看。'}
           skeleton={
             <div className="space-y-3.5 pt-1">
               {Array.from({ length: 6 }).map((_, index) => (
@@ -227,13 +238,14 @@ export function PersonRankCard({
           }
         >
           <ol className="space-y-1" aria-label="自然人排行榜">
-            {ranking.map(({ item, value }, index) => {
+            {ranking.map(({ item, value, rank, tieCount }) => {
               const isIndependent = item.effectiveOrgId === ORG_UNATTRIBUTED;
               const orgLabel = isIndependent
                 ? UNATTRIBUTED_LABEL
                 : (item.orgName ?? item.effectiveOrgId);
               const ratio = maxValue > 0 ? (value / maxValue) * 100 : 0;
               const selected = selectedPersonId === item.personId;
+              const isZero = value === 0;
 
               return (
                 <li key={item.personId}>
@@ -247,19 +259,21 @@ export function PersonRankCard({
                       selected
                         ? 'border-brand-400/40 bg-brand-500/10'
                         : 'border-transparent hover:bg-ink-950/[0.045]',
+                      isZero && 'opacity-70',
                     )}
                   >
                     <span
                       className={cn(
-                        'numeric w-5 shrink-0 text-center text-xs font-semibold',
-                        index === 0
+                        'numeric w-6 shrink-0 text-center text-xs font-semibold',
+                        rank === 1
                           ? 'text-brand-700'
-                          : index < 3
+                          : rank <= 3
                             ? 'text-brand-600/80'
                             : 'text-slate-500',
                       )}
+                      title={tieCount > 1 ? `与 ${tieCount} 人并列第 ${rank}` : `第 ${rank} 名`}
                     >
-                      {index + 1}
+                      {rank}
                     </span>
 
                     <PersonAvatar
@@ -293,13 +307,18 @@ export function PersonRankCard({
                       <div className="mt-1.5 h-1.5 w-full overflow-hidden rounded-full bg-ink-950/[0.06]">
                         <div
                           className="h-full rounded-full bg-gradient-to-r from-brand-600 to-brand-400 transition-[width] duration-700 ease-out group-hover:from-brand-500 group-hover:to-accent-400 motion-reduce:transition-none"
-                          style={{ width: `${Math.max(ratio, 2)}%` }}
+                          style={{ width: isZero ? '0%' : `${Math.max(ratio, 2)}%` }}
                         />
                       </div>
                     </div>
 
                     <div className="shrink-0 text-right">
-                      <div className="numeric text-sm font-semibold text-slate-50">
+                      <div
+                        className={cn(
+                          'numeric text-sm font-semibold',
+                          isZero ? 'text-slate-500' : 'text-slate-50',
+                        )}
+                      >
                         {formatNumber(value)}
                       </div>
                       {/* 紧凑形态省掉单位：指标名已在卡头的切换器里 */}
@@ -316,7 +335,8 @@ export function PersonRankCard({
       </div>
 
       <p className="mt-4 border-t border-ink-950/[0.06] pt-3 text-[0.68rem] leading-relaxed text-slate-500">
-        口径：只统计自然人的贡献（名下已认领账号全并求和），未认领账号与 bot 不计入本榜；归属取生效归属（人工认领优先），未归属者归入「{UNATTRIBUTED_LABEL}」。
+        口径：只统计自然人的贡献（名下已认领账号全并求和；参与仓库取 repoIds 并集），未认领账号与 bot 不计入本榜；
+        归属取生效归属（人工认领优先），未归属者归入「{UNATTRIBUTED_LABEL}」；当前指标为 0 的自然人保留并排在末位，名次为竞争名次（并列同名次）。
         {isGithubMetric
           ? ' GitHub 指标按面板区间统计（PR=mergedAt、Issue=createdAt），未选区间时为全量累计。'
           : ' Confluence 指标恒为全历史（无时间维度），不受面板区间影响。'}

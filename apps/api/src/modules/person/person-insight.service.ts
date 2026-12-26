@@ -496,6 +496,7 @@ export class PersonInsightService {
    *
    * - GitHub 四项跟随 from/to（半开区间，缺省 ≡ 全量口径），与画像走**同一派生实现**；
    *   人物口径排除 bot（`derivation.contributors` 已排）；
+   * - `repos`（ADR-0027）随行给出，口径与画像一致 = 名下账号 `repoIds` 的**并集**大小；
    * - Confluence 三项**恒全历史**（无时间维度，不受 from/to 影响）；
    * - 未认领账号的贡献不归属任何自然人、不进榜；多认领账号按认领边首条归集
    *   （与 person-contributions 画像口径一致，WARN 照常输出）；
@@ -531,7 +532,8 @@ export class PersonInsightService {
     );
     for (const warning of cfWarnings) this.logger.warn(warning);
 
-    const githubByPerson = new Map<string, Omit<GithubMetrics, 'repos'>>();
+    const githubByPerson = new Map<string, GithubMetrics>();
+    const repoSetsByPerson = new Map<string, Set<string>>();
     for (const view of contributors) {
       if (!view.personId) continue;
       const bucket = githubByPerson.get(view.personId) ?? {
@@ -539,11 +541,19 @@ export class PersonInsightService {
         commits: 0,
         issues: 0,
         linesChanged: 0,
+        repos: 0,
       };
       bucket.pullRequests += view.github.pullRequests;
       bucket.commits += view.github.commits;
       bucket.issues += view.github.issues;
       bucket.linesChanged += view.github.linesChanged;
+
+      // repos 与画像同口径 = 名下账号 repoIds 的**并集**大小（ADR-0017 决策 15 在自然人维度重申，绝不相加）
+      const repos = repoSetsByPerson.get(view.personId) ?? new Set<string>();
+      for (const repoId of view.github.repoIds ?? []) repos.add(repoId);
+      repoSetsByPerson.set(view.personId, repos);
+      bucket.repos = repos.size;
+
       githubByPerson.set(view.personId, bucket);
     }
 
@@ -562,11 +572,12 @@ export class PersonInsightService {
     }
 
     const orgNameById = new Map(orgsFile.data.map((org) => [org.orgId, org.name]));
-    const emptyGithub = (): Omit<GithubMetrics, 'repos'> => ({
+    const emptyGithub = (): GithubMetrics => ({
       pullRequests: 0,
       commits: 0,
       issues: 0,
       linesChanged: 0,
+      repos: 0,
     });
     const emptyConfluence = (): ConfluenceMetrics => ({ requirements: 0, topicShares: 0, edits: 0 });
 

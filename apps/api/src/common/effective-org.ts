@@ -1,4 +1,5 @@
 import {
+  ClaimOwnerRef,
   ConfluenceAccount,
   ConfluenceAccountView,
   ConfluenceEffectiveOrgSource,
@@ -8,6 +9,7 @@ import {
   GithubMetrics,
   GithubOrgSource,
   IdentityClaim,
+  IdentitySource,
   Organization,
   OrganizationContribution,
   OrganizationWiki,
@@ -85,7 +87,7 @@ export function buildConfluenceClaimIndex(
 export function resolveEffectiveOrg(
   account: ConfluenceAccount,
   index: ConfluenceClaimIndex,
-): ConfluenceAccountView {
+): Omit<ConfluenceAccountView, 'claimedBy'> {
   const key = account.accountId.trim().toLowerCase();
   const claimedPersonId = index.personByKey.get(key) ?? null;
   const claimedOrgId = index.orgByKey.get(key);
@@ -100,14 +102,21 @@ export function resolveEffectiveOrg(
   };
 }
 
-/** 批量派生生效归属 */
+/** 批量派生生效归属（并附 ADR-0027 的**全部**认领人 `claimedBy`） */
 export function toConfluenceAccountViews(
   accounts: ConfluenceAccount[],
   claims: IdentityClaim[],
   persons: Person[],
 ): { views: ConfluenceAccountView[]; warnings: string[] } {
   const { index, warnings } = buildConfluenceClaimIndex(claims, persons);
-  return { views: accounts.map((account) => resolveEffectiveOrg(account, index)), warnings };
+  const ownersByKey = buildClaimOwnersByKey(claims, persons, 'confluence');
+  return {
+    views: accounts.map((account) => ({
+      ...resolveEffectiveOrg(account, index),
+      claimedBy: ownersByKey.get(account.accountId.trim().toLowerCase()) ?? [],
+    })),
+    warnings,
+  };
 }
 
 /** 账号级最新 `updatedAt`（组织级投影的时间戳来源；无账号时回退当前时间） */
@@ -274,6 +283,42 @@ export function toContributorViews<T extends Contributor>(
 ): { views: ContributorView<T>[]; warnings: string[] } {
   const { index, warnings } = buildGithubClaimIndex(claims, persons);
   return { views: accounts.map((account) => resolveGithubEffectiveOrg(account, index)), warnings };
+}
+
+/**
+ * 账号 → **全部**认领人（ADR-0027）：与 `buildGithubClaimIndex` / `buildConfluenceClaimIndex` 只留首条不同，
+ * 这里 many-to-many **全并**（按认领边顺序、同 `personId` 去重），供榜单展示「这个账号被谁认领了」。
+ *
+ * 键的归一化必须与生效归属派生**逐字一致**，否则会出现「有认领人却算未认领」：
+ * - `github`：认领边 `accountKey` = `githubId` 字符串，与 `resolveGithubEffectiveOrg` 的 `String(githubId).trim()` 对齐；
+ * - `confluence`：`accountId` 小写归一，与 `resolveEffectiveOrg` 的 `accountId.trim().toLowerCase()` 对齐。
+ *
+ * 展示名取 `Person.displayName`；自然人档案缺失时回落 `personId`（不丢边）。
+ */
+export function buildClaimOwnersByKey(
+  claims: IdentityClaim[],
+  persons: Person[],
+  source: Exclude<IdentitySource, 'meeting'>,
+): Map<string, ClaimOwnerRef[]> {
+  const nameById = new Map(persons.map((person) => [person.personId, person.displayName]));
+  const owners = new Map<string, ClaimOwnerRef[]>();
+
+  for (const claim of claims) {
+    if (claim.source !== source) continue;
+    const raw = claim.accountKey?.trim();
+    if (!raw) continue;
+    const key = source === 'confluence' ? raw.toLowerCase() : raw;
+
+    const list = owners.get(key) ?? [];
+    if (list.some((owner) => owner.personId === claim.personId)) continue;
+    list.push({
+      personId: claim.personId,
+      displayName: nameById.get(claim.personId) ?? claim.personId,
+    });
+    owners.set(key, list);
+  }
+
+  return owners;
 }
 
 /** GitHub App 头像路径前缀（人类用户是 `/u/`），bot 判定信号之一 */

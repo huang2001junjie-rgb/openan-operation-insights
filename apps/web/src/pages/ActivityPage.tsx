@@ -453,6 +453,9 @@ export function ActivityPage() {
                 error={contributorContributions.error}
                 onRetry={() => void contributorContributions.refetch()}
                 updatedAt={summary.data?.updatedAt}
+                orgIds={params.orgIds}
+                range={rangeParams}
+                repoFiltered={Boolean(githubParams.repoIds)}
               />
             </div>
           </div>
@@ -506,6 +509,7 @@ export function ActivityPage() {
                 error={confluenceAccounts.error}
                 onRetry={() => void confluenceAccounts.refetch()}
                 updatedAt={confluenceUpdatedAt}
+                orgIds={params.orgIds}
               />
             </div>
           </div>

@@ -5,8 +5,32 @@ import { SkeletonTable } from '@/components/ui/Skeleton';
 import { IconConfluence, IconGithub, IconUsers } from '@/components/icons';
 import { formatDateTime, formatNumber } from '@/lib/format';
 import type { Organization, PersonAccountItem, PersonContributionsData } from '@/types/contract';
+import type { PersonRankMetricKey } from './PersonRankCard';
 
-function MetricTile({ label, value, hint }: { label: string; value: string; hint?: string }) {
+/** 某指标上的名次（ADR-0027）：与右栏榜单同源同口径——竞争名次、分母含零值、随组织范围收窄 */
+export interface ProfileMetricRank {
+  /** 竞争名次（1,1,3） */
+  rank: number;
+  /** 分母：参与本次排名的全体自然人数（含零值） */
+  total: number;
+  /** 与本人同值的人数（含自己）；> 1 时提示并列 */
+  tieCount: number;
+}
+
+/** 画像各指标的名次；`null` = 该自然人不在本次排名范围内（不显示名次行） */
+export type ProfileRanks = Partial<Record<PersonRankMetricKey, ProfileMetricRank | null>>;
+
+function MetricTile({
+  label,
+  value,
+  hint,
+  rank,
+}: {
+  label: string;
+  value: string;
+  hint?: string;
+  rank?: ProfileMetricRank | null;
+}) {
   return (
     <div className="rounded-xl border border-ink-950/[0.07] bg-ink-950/[0.03] px-4 py-3">
       <div className="numeric text-xl font-semibold text-slate-50">{value}</div>
@@ -18,6 +42,19 @@ function MetricTile({ label, value, hint }: { label: string; value: string; hint
           </span>
         ) : null}
       </div>
+      {rank ? (
+        <div
+          className="mt-1 text-[0.68rem] text-slate-400"
+          title={
+            rank.tieCount > 1
+              ? `与 ${rank.tieCount} 人并列第 ${rank.rank}（共 ${rank.total} 人）`
+              : `共 ${rank.total} 人参与排名`
+          }
+        >
+          排名 <span className="numeric">{formatNumber(rank.rank)}</span> /{' '}
+          <span className="numeric">{formatNumber(rank.total)}</span>
+        </div>
+      ) : null}
     </div>
   );
 }
@@ -88,6 +125,8 @@ export function PersonProfileCard({
   onRetry,
   /** 组织档案（含 logoUrl）：画像头部按生效归属展示组织 logo，未归属不显示 */
   organizations = [],
+  /** 各指标的「名次 / 总人数」（ADR-0027）：由面板用与右栏榜单同一个排名函数算出 */
+  ranks,
 }: {
   data: PersonContributionsData | undefined;
   isLoading: boolean;
@@ -95,6 +134,7 @@ export function PersonProfileCard({
   error?: unknown;
   onRetry?: () => void;
   organizations?: Organization[];
+  ranks?: ProfileRanks;
 }) {
   return (
     <Card className="reveal" padded={false}>
@@ -165,11 +205,32 @@ export function PersonProfileCard({
                   ) : null}
                 </h3>
                 <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 xl:grid-cols-5">
-                  <MetricTile label="合并 PR" value={formatNumber(data.github.metrics.pullRequests)} />
-                  <MetricTile label="提交数" value={formatNumber(data.github.metrics.commits)} />
-                  <MetricTile label="Issue" value={formatNumber(data.github.metrics.issues)} />
-                  <MetricTile label="代码行数" value={formatNumber(data.github.metrics.linesChanged)} />
-                  <MetricTile label="参与仓库" value={formatNumber(data.github.metrics.repos)} hint="并集" />
+                  <MetricTile
+                    label="合并 PR"
+                    value={formatNumber(data.github.metrics.pullRequests)}
+                    rank={ranks?.pullRequests}
+                  />
+                  <MetricTile
+                    label="提交数"
+                    value={formatNumber(data.github.metrics.commits)}
+                    rank={ranks?.commits}
+                  />
+                  <MetricTile
+                    label="Issue"
+                    value={formatNumber(data.github.metrics.issues)}
+                    rank={ranks?.issues}
+                  />
+                  <MetricTile
+                    label="代码行数"
+                    value={formatNumber(data.github.metrics.linesChanged)}
+                    rank={ranks?.linesChanged}
+                  />
+                  <MetricTile
+                    label="参与仓库"
+                    value={formatNumber(data.github.metrics.repos)}
+                    hint="并集"
+                    rank={ranks?.repos}
+                  />
                 </div>
                 {data.github.repoBreakdown.length > 0 ? (
                   <div className="mt-4 overflow-x-auto rounded-xl border border-ink-950/[0.07]">
@@ -218,9 +279,21 @@ export function PersonProfileCard({
                   ) : null}
                 </h3>
                 <div className="grid grid-cols-3 gap-3">
-                  <MetricTile label="需求文档" value={formatNumber(data.confluence.metrics.requirements)} />
-                  <MetricTile label="议题分享" value={formatNumber(data.confluence.metrics.topicShares)} />
-                  <MetricTile label="编辑" value={formatNumber(data.confluence.metrics.edits)} />
+                  <MetricTile
+                    label="需求文档"
+                    value={formatNumber(data.confluence.metrics.requirements)}
+                    rank={ranks?.requirements}
+                  />
+                  <MetricTile
+                    label="议题分享"
+                    value={formatNumber(data.confluence.metrics.topicShares)}
+                    rank={ranks?.topicShares}
+                  />
+                  <MetricTile
+                    label="编辑"
+                    value={formatNumber(data.confluence.metrics.edits)}
+                    rank={ranks?.edits}
+                  />
                 </div>
               </section>
 

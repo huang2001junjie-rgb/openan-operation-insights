@@ -180,11 +180,24 @@ export interface ConfluenceAccount {
  * - `orgSource` 在认领命中时覆写为 `'claim'`，否则等于落盘值；
  * - `personId` 亦以认领边为准（不再依赖落盘快照）。
  */
+/**
+ * 认领人引用（读时派生，ADR-0027）：账号 → 认领它的自然人。
+ *
+ * 与 `personId`（**首条**认领边，ADR-0017 决策 4）不同：`claimedBy` **全列**该账号的全部认领边
+ * （many-to-many 全并，按认领边顺序、同 personId 去重），供榜单展示「这个账号被谁认领了」。
+ */
+export interface ClaimOwnerRef {
+  personId: string;
+  displayName: string;
+}
+
 export interface ConfluenceAccountView extends Omit<ConfluenceAccount, 'orgSource' | 'personId'> {
   orgSource: ConfluenceEffectiveOrgSource;
   /** 生效归属；未归属时为伪组织 `'unattributed'` */
   effectiveOrgId: string;
   personId: string | null;
+  /** 认领该账号的全部自然人（ADR-0027）；未认领为空数组 */
+  claimedBy: ClaimOwnerRef[];
 }
 
 /**
@@ -376,8 +389,11 @@ export interface PersonRankItem {
   /** 生效归属（= Person.orgId ?? 'unattributed'） */
   effectiveOrgId: string;
   orgName: string | null;
-  /** GitHub 四项：名下已认领账号求和，跟随 from/to 半开区间（缺省 ≡ 全量口径） */
-  github: Omit<GithubMetrics, 'repos'>;
+  /**
+   * GitHub 指标：名下已认领账号求和，跟随 from/to 半开区间（缺省 ≡ 全量口径）。
+   * `repos` 自 ADR-0027 起随行给出，口径与画像一致 = 名下账号 `repoIds` 的**并集**大小（绝不相加）。
+   */
+  github: GithubMetrics;
   /** Confluence 三项：名下已认领账号求和，**恒全历史**（无时间维度，不受 from/to 影响） */
   confluence: ConfluenceMetrics;
 }
@@ -427,6 +443,8 @@ export interface ContributorContributionView extends ContributorContribution {
   effectiveOrgId: string;
   orgSource: GithubOrgSource;
   personId: string | null;
+  /** 认领该账号的全部自然人（ADR-0027，读时派生）；未认领为空数组 */
+  claimedBy: ClaimOwnerRef[];
 }
 
 export interface SummitSummary {
