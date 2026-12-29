@@ -50,8 +50,12 @@ const METRIC_DEFINITIONS: Array<{ term: string; def: string }> = [
     def: '采集范围内的仓库（组件）总数，取 github-releases.json 的 repositories 清单长度——含尚无任何贡献事件的仓库，与版本发布页的分母同源',
   },
   {
-    term: '代码量（可选口径）',
-    def: '台账第 4 格的标签是一个**下拉**，可在「提交数（commit）」与「代码量（新增 + 删除行数）」之间切换；切换后该格数字、单位、今日脉冲与组件版图**一起换口径**（避免同屏两套口径）。两者都由事件明细读时派生、按生效归属求和、含机器账号，本页恒为累计值（全量口径）',
+    term: '代码（可选口径）',
+    def: '台账第 4 格的标签是一个**下拉**，可在「提交数（commit）」与「代码变更量（新增 + 删除行数）」之间切换；切换后该格数字、单位、今日脉冲与组件版图**一起换口径**（避免同屏两套口径）。两者都由事件明细读时派生、按生效归属求和、含机器账号，本页恒为累计值（全量口径）。⚠️「代码变更量」是**累计流水**（PR additions + deletions），既不是当前代码存量、也不是净增行数；存量口径见下一条与 docs/13',
+  },
+  {
+    term: '代码行数（仓库快照）',
+    def: '静态存量口径：**非测试物理行 + 测试物理行 = 总行数**。物理行含空行与注释；排除锁文件、>100KB 的 JSON 生成数据、依赖/构建目录与二进制；测试行只算 test/、tests/ 目录下的代码语言文件（shell e2e、fixtures 不计入）。快照按固定 commit 冻结（`data/code-lines.json` + `GET /api/code-lines`）。**组织归属**由同一批文件跑 `git blame -w -C -C`（当前行归最后修改者）派生，恒有 `Σ 各组织 + 独立开发者 ≡ 总行数`；组织卡第一格展示该组织的**总行数**（`null` = 快照不可用，显示「—」）。⚠️ 与「代码变更量」是两个指标，不可相加或互换。详见 docs/13',
   },
   {
     term: '今日提交 / 昨日提交',
@@ -81,7 +85,7 @@ const METRIC_DEFINITIONS: Array<{ term: string; def: string }> = [
   },
   {
     term: 'GitHub 区块',
-    def: '代码量 = 已合并 PR 的新增 + 删除行数（github.linesChanged）；提交数 = 已合并 PR 内提交总数（github.commits）；贡献人数 = 有任一 GitHub 贡献记录（PR / 提交 / Issue）的非机器账号去重数。三项均由事件明细读时派生、按生效归属求和。本页恒为累计值（全量口径）',
+    def: '代码变更量 = 已合并 PR 的新增 + 删除行数（github.linesChanged，累计流水，非存量）；提交数 = 已合并 PR 内提交总数（github.commits）；贡献人数 = 有任一 GitHub 贡献记录（PR / 提交 / Issue）的非机器账号去重数。三项均由事件明细读时派生、按生效归属求和。本页恒为累计值（全量口径）',
   },
   {
     term: 'Confluence 区块',
@@ -417,7 +421,7 @@ export function HomePage() {
             </h2>
             <p className="mt-1.5 max-w-2xl text-xs leading-relaxed text-slate-400">
               展示 TSC 成员单位与参与单位，按运营指定的展示顺序排列。卡片先给出该组织投入的自然人数（点击数字看名单），
-              再按平台分成两个区块：GitHub（代码量 / 提交数 / 贡献人数）与 Confluence（编辑次数 / 贡献人数），各带 top3 贡献者。
+              再按平台分成两个区块：GitHub（代码变更量 / 提交数 / 贡献人数）与 Confluence（编辑次数 / 贡献人数），各带 top3 贡献者。
             </p>
           </div>
           {organizations.data ? (

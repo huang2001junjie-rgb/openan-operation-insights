@@ -78,9 +78,9 @@ Routes 结构示意（实现时以此为准）：
 | 1 | Hero 区 | `HomePage` 内联 | `GET /api/home/summary` → `githubUpdatedAt` / `confluenceUpdatedAt` | 官网 `openan.dev` Navbar 同款标识（`/openan-logo.png` 白色圆角 mark）+ Geist 字标「Open**AN**」（AN 用官网信号色 `#1aa8e2`）+ 下方「版本 26.12」小字（v1.51）、两个来源各自的「数据刷新」时间（v1.49） |
 | 2 | 运营概览 | `CommunityOverview`（v1.62；v1.60 `InvestmentOverview`、v1.61「一句话 + 人力构成条」均已取代） | `GET /api/identity/persons`（自然人数 + 按 `orgId` 分簇）/ `GET /api/repo-releases`（组件数 = `totalInScope`）/ `GET /api/contributions/summary`（代码量 = `totals.commits`，**不带区间**）/ `GET /api/repo-contributions`（组件版图，**不带区间**）/ `GET /api/contributions/daily`（今日脉冲，**带 30 天窗口 + `tzOffsetMinutes=480`**）/ `GET /api/home/summary`（伙伴单位 + 次要数字） | **台账带**（伙伴单位 / 社区贡献人数 / 组件数 / 代码量四个数字 + 次要数字一行）+ **今日脉冲**（`TodayPulse`：今日提交数 + 截至采集时刻 + 较昨日同期 + 近 30 天柱）+ **组件版图**（`ComponentTreemap`，矩形树图，面积 ∝ 提交数）+ **社区名册**（`PersonUnitChart`，单位点阵，一个点 = 一位自然人，按组织分簇） |
 | 3 | 下一次峰会横条 | `NextSummitBanner`（v1.30 改为无框横条） | `GET /api/home/summary` → `nextSummit` | `name, startDate, endDate, location, websiteUrl` |
-| 4 | 贡献组织 / 其他区块 | `OrganizationWall` | `GET /api/organizations?scope=contributing` + `GET /api/identity/persons`（按 `orgId` 分组得各组织**投入人数**与名单） | `orgId, name, type, logoUrl, homepageUrl, tags[], displayOrder, linesChanged, commits, githubContributorCount, confluenceEdits, confluenceContributorCount, topContributors{ github[], confluence[] }`（ADR-0016，v1.49 按平台拆两区块；GitHub 区块顺序为代码量 / 提交数 / **贡献人数**，v1.60 起原「贡献总人数」文案统一为「贡献人数」）；前端按 `type` 拆成**贡献组织**（`tsc` + `participant`）与**其他**（`operation` + `individual`）两个平行区块 |
+| 4 | 贡献组织 / 其他区块 | `OrganizationWall` | `GET /api/organizations?scope=contributing` + `GET /api/identity/persons`（按 `orgId` 分组得各组织**投入人数**与名单） | `orgId, name, type, logoUrl, homepageUrl, tags[], displayOrder, linesChanged, codeLines, codeLinesSnapshotAt, commits, githubContributorCount, confluenceEdits, confluenceContributorCount, topContributors{ github[], confluence[] }`（ADR-0016，v1.49 按平台拆两区块；v1.64 起 GitHub 区块第一格为**代码行数（存量归属，`git blame`）**，顺序为 代码行数 / 提交数 / **贡献人数**；`codeLines` 为 `null` 时显示「—」）；前端按 `type` 拆成**贡献组织**（`tsc` + `participant`）与**其他**（`operation` + `individual`）两个平行区块 |
 | 4.1 | 投入人员名单抽屉 | `OrgMembersDrawer`（v1.60 新增） | 同上（`/api/identity/persons` 分组结果，只读） | 点击卡片「投入人数」数字打开：列出该组织全部自然人（头像 / 姓名 / 已认领账号数），>6 人时带姓名搜索；每行跳 `/activity?mode=person&person=<personId>` 看个人画像 |
-| 5 | 指标口径（默认折叠） | `HomePage` 内联 `<details>`（v1.30 改为折叠） | — | 16 条术语定义（v1.60 新增「社区贡献人数 / 组件数 / 代码量 / 投入人数（组织卡片）/ 贡献明细」，v1.62 新增「今日提交」；原「代码贡献量 / Confluence 贡献量」两条已改写为「GitHub 区块 / Confluence 区块」） |
+| 5 | 指标口径（默认折叠） | `HomePage` 内联 `<details>`（v1.30 改为折叠） | — | 17 条术语定义（v1.60 新增「社区贡献人数 / 组件数 / 代码量 / 投入人数（组织卡片）/ 贡献明细」，v1.62 新增「今日提交」，v1.64 新增「代码行数（仓库快照）」；原「代码贡献量 / Confluence 贡献量」两条已改写为「GitHub 区块 / Confluence 区块」） |
 | 6 | 页脚 | `AppFooter` | `GET /api/home/summary` → `updatedAt` | `updatedAt` |
 
 #### 运营概览字段明细（v1.62：数字退为台账，主角是「人」与「组件」两张图）
@@ -89,11 +89,11 @@ Routes 结构示意（实现时以此为准）：
 | --- | --- | --- |
 | 社区贡献人数（自然人） | `GET /api/identity/persons` 的条数（**全部自然人**，含未归属组织者） | 台账行：`label` + `font-display` 数字 + 单位；hover `title` 给出口径 |
 | 组件数 | `GET /api/repo-releases` → `totalInScope`（采集范围内仓库总数，含无贡献事件的仓库） | 同上 |
-| 代码量（**可选口径**） | `GET /api/contributions/summary`（**不带区间** ≡ 全量）→ `totals.commits` 或 `totals.linesChanged` | 标签本身是下拉（`CodeMetricSelect`）：「提交数（次提交）」/「代码量（行）」。**一个开关同时驱动这一格、今日脉冲与组件版图**（口径只存一处，避免同屏两套口径）；选项里带单位与口径说明 |
+| 代码（**可选口径**） | `GET /api/contributions/summary`（**不带区间** ≡ 全量）→ `totals.commits` 或 `totals.linesChanged` | 标签本身是下拉（`CodeMetricSelect`）：「提交数（次提交）」/「代码变更量（行，累计流水）」。**一个开关同时驱动这一格、今日脉冲与组件版图**（口径只存一处，避免同屏两套口径）；选项里带单位与口径说明。⚠️ 代码存量见下方独立卡片「代码行数（仓库快照）」 |
 | 伙伴单位 | `GET /api/home/summary` → `partnerCount` | 台账带**首位**（运营要求伙伴单位放最左）；其余三个数字依次为社区贡献人数 / 组件数 / 代码量 |
 | 社区峰会 / 应用案例 / 独立开发者 | `summitCount` / `useCaseCount` / `externalDeveloperCount` | 台账带下方一行小字 |
-| 今日脉冲 | `GET /api/contributions/daily`（窗口 = 近 30 天 `[今天-29 零点, 明天零点)`，`tzOffsetMinutes=480`）+ 第二次同端点查询（昨日零点 → 昨日**同一钟点**，算「较昨日同期」） | `TodayPulse`：今日量 + 「截至 MM-DD HH:mm 采集」+ 「较昨日同期 ±N」+ 近 30 天柱（柱高 = 当日量，焦点日的柱加深）。**跟随代码量口径**（提交数 / 代码行数）。⚠️ 展示口径随数据新鲜度切换：今天已采集 → 「今日」+ 较昨日同期；今天尚未采集 → 改看「昨日」并写明今日尚未采集（GitHub 每 6 小时采集一次，今日首次刷新之前「今日」几乎必然是 0）；连昨日都没采 → 不给数字只给告警；端点出错时整条隐藏 |
-| 组件版图 | `GET /api/repo-contributions`（全量）→ 每仓 `github.commits` / `github.linesChanged`（跟随代码量口径） | 矩形树图（`features/home/treemap.ts` 二叉切分）：面积 ∝ 所选口径，色深 = 相对最大值；占比 < 1.5% 的组件并入「其余 N 个组件」；点击跳 `/activity?repo=<repoId>` |
+| 今日脉冲 | `GET /api/contributions/daily`（窗口 = 近 30 天 `[今天-29 零点, 明天零点)`，`tzOffsetMinutes=480`）+ 第二次同端点查询（昨日零点 → 昨日**同一钟点**，算「较昨日同期」） | `TodayPulse`：今日量 + 「截至 MM-DD HH:mm 采集」+ 「较昨日同期 ±N」+ 近 30 天柱（柱高 = 当日量，焦点日的柱加深）。**跟随代码口径**（提交数 / 代码变更量）。⚠️ 展示口径随数据新鲜度切换：今天已采集 → 「今日」+ 较昨日同期；今天尚未采集 → 改看「昨日」并写明今日尚未采集（GitHub 每 6 小时采集一次，今日首次刷新之前「今日」几乎必然是 0）；连昨日都没采 → 不给数字只给告警；端点出错时整条隐藏 |
+| 组件版图 | `GET /api/repo-contributions`（全量）→ 每仓 `github.commits` / `github.linesChanged`（跟随代码口径） | 矩形树图（`features/home/treemap.ts` 二叉切分）：面积 ∝ 所选口径，色深 = 相对最大值；占比 < 1.5% 的组件并入「其余 N 个组件」；点击跳 `/activity?repo=<repoId>` |
 | 社区名册 | `/api/identity/persons` 按 `orgId` 分簇、按人数降序，未归属单列末尾 | 单位点阵：一个点 = 一位自然人（同尺寸，不排贡献名次）；簇头「色点 + 组织名 + 人数」可点开人员名单；悬停 / 聚焦在右上角读出「姓名 · 组织 · 已认领账号数」；点击跳 `/activity?mode=person&person=<personId>` |
 
 各数字**独立降级**：单个来源加载中显示行内骨架、出错显示「—」，不连累整段；全部数字**无环比角标**（呈现层不渲染 `delta` / `deltaDirection`，出参字段保留）。点阵颜色只标**组织**（5 档低饱和色循环，未归属用中性灰），树图颜色只标**相对量级**——两套编码互不串味。自然人档案本身不带头像（`persons.json` 无 `avatarUrl`），故点阵统一用纯色点，不硬凑头像。
@@ -107,7 +107,7 @@ Routes 结构示意（实现时以此为准）：
 - **今日脉冲（`TodayPulse`，v1.62）**：回答「今天有没有人在写代码」，三条硬规矩：① **不谎报实时**——数据是采集器按轮落盘的，所以数字永远与「截至 MM-DD HH:mm 采集」成对出现；采集早于今天时直接写「今日尚未采集」，不把 0 画成「没人提交」；② **同比同口径**——「较昨日同期」用第二次 `daily` 查询取「昨日零点 → 昨日同一钟点」，拿今天半天比昨天全天会稳定得出「下降」的假结论；③ **主数字用提交数**——行数容易被单个大 PR 支配。序列固定 30 天并在**前端补 0**（接口只回有事件的日期，窗口由前端定）。日期换算集中在 `features/home/daily.ts`（Asia/Shanghai，与活跃度页区间日界同口径）。
 - 贡献组织采用**卡片墙**，卡片自上而下四段：**身份**（左侧 3:1 小徽标 `Avatar size="md"` + 名称 + 类型徽章，v1.60 起不再用通栏 3:1 横幅）→ **投入人数**（组织认领的自然人数，可点击）→ **两个平台区块**（GitHub / Confluence）→ **页脚**（组织主页外链 + 贡献明细）。区块之间只用 hairline 分隔，不再套框中框。**卡片文字整体放大一档**（标题 `text-base`、描述 `text-sm`、指标标签 `text-xs`，ADR-0016）。v1.30 起卡片去掉 hover 上浮与逐项进场动画（`--d` 内联样式删除），仅保留边框 / 底色即时反馈。
 - 卡片墙展示**两个平行区块**：**贡献组织** = `type` 为 `tsc` / `participant` 的组织；**其他** = `type` 为 `operation`（LFN）与 `individual`（独立开发者伪组织）的条目。两区块均按运营人工指定的**展示顺序 `displayOrder`** 升序排列，同值/缺失按名称升序兜底（ADR-0016，取代 ADR-0001 的贡献分降序）。**v1.49 起每张卡片按平台拆成两个区块**：
-  - **GitHub 区块**：代码量（`linesChanged`，新增 + 删除行数）/ 提交数（`commits`）/ 贡献人数（`githubContributorCount`，有任一 GitHub 贡献记录的非机器账号去重数）+「代码 top3」；
+  - **GitHub 区块**：代码行数（`codeLines`，固定快照上按 `git blame` 归属该组织的**当前行数**，存量；`null` 显示「—」）/ 提交数（`commits`）/ 贡献人数（`githubContributorCount`，有任一 GitHub 贡献记录的非机器账号去重数）+「代码 top3」；
   - **Confluence 区块**：编辑次数（`confluenceEdits`）/ 贡献人数（`confluenceContributorCount`，有任一 Confluence 贡献记录的去重账号数）+「文档 top3」。
   两个 top3 各 3 行（20px 圆形头像 + 姓名 + 数字，不可点击；Confluence 账号无头像字段，首字母色块降级；维度无人时显示「—」占位）。**两项贡献量均为 0** 的组织显示「暂无贡献」灰色徽章（承接 ADR-0001 呈现意图，判据已改）。
 - **「投入人数」与「贡献人数」是两个口径**（v1.60）：前者数**自然人**（`Person.orgId` = 该组织，取 `/api/identity/persons` 按 `orgId` 分组），后者数**平台账号**（生效归属桶内去重）。卡片把「投入人数」做成唯一可点击的数字（>0 时带「查看名单」下划线提示），点击打开 `OrgMembersDrawer`：列出该组织全部自然人，每行跳 `/activity?mode=person&person=<personId>` 看跨来源画像；**首页只读**，改名 / 调整归属 / 解除认领只在身份匹配控制台。名单未到位（加载中 / 出错）时显示「—」而非 0。
@@ -178,7 +178,7 @@ Routes 结构示意（实现时以此为准）：
 | PR 数量 | `github.pullRequests` | number | ✅ | 已合并 PR |
 | 提交数 | `github.commits` | number | ✅ | PR 内提交数 |
 | Issue 数量 | `github.issues` | number | ✅ | — |
-| 代码量 | `github.linesChanged` | number | ✅ | additions + deletions，千分位展示 |
+| 代码变更量 | `github.linesChanged` | number | ✅ | additions + deletions（累计流水），千分位展示 |
 | 更新时间 | `updatedAt` | ISO 8601 | ✅ | 相对时间展示 |
 
 ⚠️ 本表**只含 GitHub 协作指标**（随组织 / 仓库 / 区间筛选重算）；需求 / 议题分享 / 编辑三列只在 **Confluence 视图**的明细表出现（见下），不在本表混排。
@@ -253,6 +253,25 @@ Routes 结构示意（实现时以此为准）：
 | 选择器 | 候选池 = 有任一来源贡献的自然人 + 全部账号（含未认领 / 多认领 / bot）；`githubId→login` 映射由服务端读时完成，前端直接用 `accountKey`；搜索为**纯前端子串过滤**（候选已整体下发，无搜索端点），键盘 ↑↓ / Enter / Esc + 全局 `/` 打开，`combobox` + `listbox` aria 语义；组织作为**独立结果组**参与匹配，**组织名不参与人名 / 账号的匹配**（避免「按组织找」有两条路径） |
 | 排行榜口径 | 只列**自然人**（名下已认领账号贡献全并求和）；**未认领账号与 bot 不进榜**（bot 事件不计入，同人物口径）；多认领账号按首条边归集（与画像口径一致，后端打 WARN）；归属取生效归属，未归属显示「individual」；Top20 只适用于未选组织范围时，范围内全列（ADR-0026） |
 | 组织范围 | URL `?org=`（与组织视角同一参数、跨视角保留；个人视角**只读** URL 里的 `org`，切换用 `replace`）；**可选单选**，空 ≡ 全部组织，候选含伪组织 `individual`。范围是**左侧独立的组织筛选器**，右侧搜索框只在筛选结果里找；**没有结果时说明原因并给下一步**（范围内无匹配 → 「清空筛选，在全部组织中搜索」；范围内本无候选 → 「清空筛选」）；输入框为空时按 **Backspace** 逐级回退（先取消已选的人，再清空组织筛选）。范围是**纯前端过滤**（`person-candidates` / `person-rank` 已带 `effectiveOrgId`，**不新增请求、不改变任何时间口径**）：自然人按生效归属收窄，账号**只留未认领且生效归属 = 该组织**的（已认领 / 多认领账号不列），摘要行与榜单同步收窄。⚠️ **范围与已选的人互不覆盖**：换组织**不**清除已选的人——范围只决定候选与右栏人列表，左栏明细照已选的人显示；两者各自有 `×`。计数用候选 / 榜单口径（有贡献的已认领自然人 + 未认领账号），与首页组织卡的人数**不可横向比**；有归属但无任何认领账号的自然人不计入，故这类组织会落到「范围内空态」 |
+
+
+
+| 项 | 前端行为 |
+| --- | --- |
+| 对象类型 | 组织 / 个人二选一（`Segmented`），打开时**跟随当前视角预填**（`mode=person` → 个人），可改；换类型即换候选池并清空选择（两池不可混选） |
+| 候选 | 组织 = 页面已加载的组织档案，**排除 `type = 'individual'` 与伪组织 `unattributed`**（不是真实组织，不发信）；个人 = `GET /api/person-candidates` 的 `persons`（有任一来源贡献的自然人；未认领账号与 bot 不在其中）。自绘「搜索 + 勾选 + 全选当前结果 + 清空」列表，**不用 `MultiSelect`**——模态面板自身 `overflow-y-auto` 会裁掉绝对定位浮层 |
+| 名单 | **完全由人工勾选**，系统不自动排名、不做加权总分（ADR-0025 / 0027 刻意不做）。面板已选组织只作为**预填**，预填不改变口径 |
+| 时间段 | **可自定义**：`快捷年份` 下拉（全部时间 / 明年 / 今年 / 近三年）+ 开始 / 结束两个 `DateInput`。手动改日期后下拉自动显示「自定义」；`from > to` 时**禁用生成并提示**（不把后端 `40002` 抛给用户）。翻成区间统一走 `rangeStartInstant` / `rangeEndInstant`（`+08:00`，半开，结束日取次日零点），**不硬编码年份** |
+| 口径隔离 | **忽略面板的 `from`/`to`、`repoIds`、`orgIds`、`?source=`**：只用对话框内的时间段与对象；恒含 GitHub + Confluence 双来源。对话框顶部明示「与页面筛选器无关」 |
+| 取数 | 组织：`/contributions`（带 `orgIds` + 区间）+ `/wiki`（Confluence 恒全历史，不传区间）+ **逐组织**的 `repo-contributions`（`RepoContribution` 行不带 `orgId`，批量请求无法把仓库归到组织名下）；个人：逐人 `GET /api/person-contributions`（queryKey 与个人模式画像同源，同区间必然同值）。**前端不重算、不聚合**；⚠️ **刻意不复用页面带 `placeholderData: keepPreviousData` 的 hook**——换时间段重新生成时它会先返回旧参数的数据且 `isLoading=false`，信里会短暂显示上一段区间的数字 |
+| 文案与数据 | 感谢文案可编辑（仅本次会话生效、不落盘），支持占位符 `{{name}}` / `{{period}}` / `{{githubPullRequests}}` / `{{githubCommits}}` / `{{githubIssues}}` / `{{githubLinesChanged}}` / `{{githubRepos}}` / `{{confluenceRequirements}}` / `{{confluenceTopicShares}}` / `{{confluenceEdits}}`，**默认文案本身即带 GitHub + Confluence 数据**；**数据节（GitHub + Confluence）恒包含、不可删除** |
+| 排名 | 「显示排名 / 隐藏排名」按钮 + 指标下拉（**仅 GitHub 四项**，默认提交数）。名次复用 `features/activity/ranking.ts` 的 `rankEntries` / `rankPositionOf`（与榜单 / 画像卡同源：竞争名次、零值参与排名、分母含零值）。组织分母 = **全量真实组织**（`/contributions` 不带 `orgIds`，再剔除伪组织），个人分母 = `GET /api/person-rank` 全量自然人矩阵。⚠️ Confluence **不参与排名**（恒全历史、与时间段无关）。待采集（GitHub 无数据）时不给名次 |
+| 待采集 | 来源级判据取 `GET /api/home/summary` 的 `githubUpdatedAt` / `confluenceUpdatedAt`：`null`（文件未生成）→ 该节写「待采集」，**不写 0**；已采集则照实写数字（0 就是 0）。组织侧若响应里没有该组织的行，同样按「待采集」处理，不猜 0 |
+| 信结构 | 主题（整年 → 「年度贡献感谢」，否则带时间段）→ 抬头 → 感谢文案 → **GitHub 贡献**（写明时间段 + 四项 + 仓库清单）→ **Confluence 贡献**（单独成节并标「全历史累计，非所选时间段」）→ **排名**（开启时）→ 个人信附**名下账号清单**供核对 → **口径与数据说明**（统计区间、两来源数据截止时刻、生成时刻、「数字为系统自动统计，供汇报参考」） |
+| 组织信两条 | ① **不点名任何个人**（`/api/organizations` 的 top3 是全量口径、无区间入参，且不宜把 A 单位个人贡献发给 B 单位）；② GitHub 四项**含自动化账号**（dependabot 等）贡献，须在信里声明。组织信**不提供贡献人数**（现有端点无区间口径的人数出参，不为它新增端点或前端计数） |
+| 多认领 | 沿用既有口径：名下账号**全并、无跨人物去重**（ADR-0017 / ADR-0020），故两人信里可能出现同一账号的贡献——不是 bug，靠信里的账号清单让收信人核对 |
+| 输出 | 逐封预览（`<pre>`）+ **复制纯文本**（剪贴板失败给错误提示）+ **导出 `.md`**（文件名含对象名与时间段，去掉文件系统非法字符）。**不做「一键群发」类按钮**，并在生成按钮旁提示「邮件发出后不可撤回，发送前请人工核对数字」 |
+| 状态 | 取数中显示「正在按所选时间段取数…」（含排名查询）；失败给区块级错误 + 重试（不影响页面其余部分）；未选对象或时间段非法时生成按钮禁用 |
 
 ---
 

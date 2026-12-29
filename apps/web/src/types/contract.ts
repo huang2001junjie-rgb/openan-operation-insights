@@ -68,8 +68,15 @@ export interface OrganizationTopContributor {
 export interface OrganizationCard extends Organization {
   /** 代码贡献量：已合并 PR 内提交总数（github.commits）；无记录为 0 */
   commits?: number;
-  /** 代码量：已合并 PR 的新增 + 删除行数之和（github.linesChanged）；无记录为 0 */
+  /** 代码变更量：已合并 PR 的新增 + 删除行数之和（github.linesChanged，累计流水）；无记录为 0 */
   linesChanged?: number;
+  /**
+   * 代码行数（存量归属，docs/13）：固定快照上按 `git blame` 归到该组织的当前行数。
+   * 与 `linesChanged` 不是同一口径、不可相加；`null` = 快照缺失 / 损坏（显示「—」）。
+   */
+  codeLines?: number | null;
+  /** 代码行数快照时间（ISO 8601）；快照不可用时为 null */
+  codeLinesSnapshotAt?: string | null;
   /** GitHub 贡献总人数：生效归属桶内有任一 GitHub 贡献记录（PR / 提交 / Issue）的非机器账号数；无记录为 0 */
   githubContributorCount?: number;
   /** Confluence 贡献量：编辑量（confluence.edits，读时派生求和）；无记录为 0 */
@@ -635,4 +642,59 @@ export interface ClaimDeleteResult {
   personId: string;
   source: IdentitySource;
   accountKey: string;
+}
+
+// ---------------------------------------------------------------------------
+// 代码行数（docs/13-code-lines-metric.md）：非测试 + 测试 = 总行数
+// ---------------------------------------------------------------------------
+
+/** blame 作者归属（落盘不存完整邮箱，只存 login / githubId / 域名 / 匿名 key） */
+export interface CodeLinesAuthor {
+  authorKey: string;
+  login: string | null;
+  githubId: number | null;
+  emailDomain: string | null;
+  lines: number;
+}
+
+/** `GET /api/code-lines` 的单仓库行数（物理行；占比读时派生） */
+export interface CodeLinesRepo {
+  repoId: string;
+  commit: string;
+  /** 非测试物理行 */
+  nonTestLines: number;
+  /** 测试物理行（test/ 或 tests/ 下的代码语言文件） */
+  testLines: number;
+  /** 总物理行 = nonTestLines + testLines */
+  totalLines: number;
+  /** 参与统计的文件数 */
+  files: number;
+  /** blame 作者归属（Σ lines ≡ totalLines） */
+  authors: CodeLinesAuthor[];
+  /** 该仓库总行数 ÷ 全社区总行数（0~1） */
+  share: number;
+}
+
+export interface CodeLinesTotals {
+  nonTestLines: number;
+  testLines: number;
+  totalLines: number;
+}
+
+/** 组织维度代码行数（读时派生；Σ lines ≡ totals.totalLines） */
+export interface CodeLinesOrgLines {
+  orgId: string;
+  lines: number;
+}
+
+/** `GET /api/code-lines` 的响应 data */
+export interface CodeLinesData {
+  snapshotAt: string;
+  /** 按总行数降序（并列按 repoId 升序） */
+  repos: CodeLinesRepo[];
+  totals: CodeLinesTotals;
+  /** 按组织汇总（lines 降序） */
+  byOrg: CodeLinesOrgLines[];
+  /** 数据文件信封 updatedAt（采集落盘时刻） */
+  updatedAt: string;
 }

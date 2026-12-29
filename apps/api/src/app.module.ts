@@ -4,6 +4,7 @@ import { ActivityModule } from './modules/activity/activity.module';
 import { HomeModule } from './modules/home/home.module';
 import { MeetingModule } from './modules/meeting/meeting.module';
 import { ReleaseModule } from './modules/release/release.module';
+import { CodeLinesModule } from './modules/code-lines/code-lines.module';
 import { SummitModule } from './modules/summit/summit.module';
 import { OrganizationModule } from './modules/organization/organization.module';
 import { IdentityModule } from './modules/identity/identity.module';
@@ -30,6 +31,7 @@ import { RepositoriesModule } from './repositories/repositories.module';
     OrganizationModule,
     ActivityModule,
     ReleaseModule,
+    CodeLinesModule,
     SummitModule,
     MeetingModule,
     IdentityModule,

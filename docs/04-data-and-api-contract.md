@@ -544,6 +544,23 @@ erDiagram
 
 **幂等键**：`pageId+rowIndex+accountId`——同一页同一行同一账号重复提及只记一条；**页面整体替换语义**：重采时以 `factKeys` 去重后整体落盘。写入前校验恒等式：`requirementFacts` 条数 ≡ 采集期解析出的有效提及数（不等即拒绝写盘）。
 
+### 3.17 `CodeLinesFileData`（`code-lines.json` 的 data，代码行数静态快照）
+
+> 由 `collect:code-lines` 落盘（docs/13-code-lines-metric.md）；**快照按固定 commit 冻结**，不随 GitHub 采集器每 6 小时更新。`schemaVersion` **2**（v1 无 `authors`，结构不兼容）。
+
+| 字段 | 类型 | 说明 |
+| --- | --- | --- |
+| `snapshotAt` | string (ISO 8601) | 快照时间；同一文件内所有仓库共用 |
+| `repos` | `CodeLinesRepo[]` | 每仓库 `{ repoId, commit, nonTestLines, testLines, totalLines, files, authors }` |
+| `repos[].nonTestLines` | number | 非测试物理行（含空行/注释；锁文件与 >100KB 的 JSON 生成数据不计，阈值由 `--json-max-kb` 控制；测试目录中的非代码文件不计） |
+| `repos[].testLines` | number | 测试物理行（`test/`、`tests/` 下的代码语言文件） |
+| `repos[].totalLines` | number | 恒等于 `nonTestLines + testLines`（落盘校验器断言） |
+| `repos[].files` | number | 参与统计的文件数 |
+| `repos[].commit` | string | 快照提交 SHA |
+| `repos[].authors[]` | `CodeLinesAuthor[]` | **`git blame -w -C -C` 归属**（当前行归最后修改者）：`{ authorKey, login, githubId, emailDomain, lines }`——**不落完整邮箱**（ADR-0017 D3）；恒有 `Σ lines === totalLines`（落盘校验器断言，不一致即拒收） |
+
+**出参派生**：`GET /api/code-lines` 在落盘数据之上追加 `totals`、每仓库 `share` 与组织维度 `byOrg`（见 §5.3.24）；落盘不存占比 / 合计 / 组织归属，避免双写漂移。
+
 ---
 
 ## 4. 数据文件样例
@@ -1221,7 +1238,9 @@ erDiagram
 | 字段 | 类型 | 说明 |
 | --- | --- | --- |
 | `commits` | number | **提交数**：已合并 PR 内提交总数（不含无 PR 的直推提交，口径见 §3.2）。**读时派生（ADR-0017）**：由 **GitHub 事件明细 `github-events.json`**（见 3.12）派生的账号级 `commits` 按**生效归属 `effectiveOrgId`** 求和，**不再读** `github-organizations.json`（该文件已降级为基线快照，见 §4.3）；机器人的量**计入**其归属桶；无贡献为 `0` |
-| `linesChanged` | number | **代码量**：已合并 PR 的新增 + 删除行数之和（`github.linesChanged`，与 `GET /api/contributions` 同一派生来源）；无贡献为 `0`（v1.49） |
+| `linesChanged` | number | **代码变更量**：已合并 PR 的新增 + 删除行数之和（`github.linesChanged`，与 `GET /api/contributions` 同一派生来源，**累计流水**）；无贡献为 `0`（v1.49） |
+| `codeLines` | number \| null | **代码行数（存量归属，docs/13）**：固定快照上按 `git blame -w -C -C` 归到该组织的**当前行数**；由 `code-lines.json` 的 `authors[]` 读时派生（见 §5.3.24 的 `byOrg`）。⚠️ 与 `linesChanged` **不是同一口径、不可相加**；快照缺失 / 损坏时为 `null`（前端显示「—」，**不用 0 冒充**） |
+| `codeLinesSnapshotAt` | string \| null | 代码行数快照时间（ISO 8601）；快照不可用时为 `null` |
 | `githubContributorCount` | number | **GitHub 贡献人数**：生效归属桶内**有任一 GitHub 贡献记录**（`pullRequests` / `commits` / `issues` 任一 > 0）的非机器账号**去重数**；无贡献为 `0`。机器账号只从人物口径排除，其量仍计入 `commits` / `linesChanged`（ADR-0017 决策 5 / 11） |
 | `confluenceEdits` | number | **Confluence 编辑次数**：编辑量（`confluence.edits`，账号级按 `effectiveOrgId` 求和的读时派生值，ADR-0010 / ADR-0011）；无记录为 `0` |
 | `confluenceContributorCount` | number | **Confluence 贡献人数**：生效归属桶内**有任一 Confluence 贡献记录**（`edits` / `requirements` / `topicShares` 任一 > 0）的账号**去重数**；无记录为 `0`（v1.49） |
@@ -2080,6 +2099,42 @@ erDiagram
 **失败场景**：`50001` —— `github-events.json` 缺失 / 结构损坏（整文件 fail-fast），或按 `orgIds` 收窄时 `github-accounts.json` / `identity-claims.json` / `persons.json` 任一不可读。与 5.3.3 / 5.3.17 同生共死；前端按「整条隐藏」降级（首页不因它整页失败）。
 
 **实现**：`providers/ports/daily-contribution.port.ts` + `providers/json/json-daily-contribution.provider.ts`（`DAILY_CONTRIBUTION_PORT`），`ActivityController` 路由 + `ActivityService.listDailyContributions`（只做 `assertRange` 与转发）。出参类型定义在端口文件内（未并入 `contract/entities.ts`，以免与并行改动冲突）；前端镜像在 `apps/web/src/types/daily-contribution.ts`。
+
+#### 5.3.24 `GET /api/code-lines` —— 代码行数静态快照
+
+**语义**：读取 `data/code-lines.json`（固定 commit 的快照），返回仓库维度的「非测试物理行 + 测试物理行 = 总行数」与占比。口径定义见 [13-code-lines-metric.md](./13-code-lines-metric.md)；**与 `linesChanged`（PR churn）不可相加/互换**。
+
+**请求参数**：无。快照由采集脚本按 `snapshotAt` 冻结，接口不做区间切片。
+
+**响应 `data`**：`CodeLinesData`
+
+| 字段 | 类型 | 说明 |
+| --- | --- | --- |
+| `snapshotAt` | string (ISO 8601) | 快照时间；同一文件内所有仓库共用 |
+| `repos[].repoId` | string | 仓库全名 `owner/repo` |
+| `repos[].commit` | string | 快照提交 SHA |
+| `repos[].nonTestLines` | number | 非测试物理行 |
+| `repos[].testLines` | number | 测试物理行（`test/`、`tests/` 下的代码语言文件） |
+| `repos[].totalLines` | number | 总物理行 = `nonTestLines + testLines` |
+| `repos[].files` | number | 参与统计的文件数 |
+| `repos[].authors` | `CodeLinesAuthor[]` | blame 作者归属（`Σ lines === totalLines`） |
+| `repos[].share` | number | `totalLines / totals.totalLines`（0~1，读时派生） |
+| `repos` 排序 | — | `totalLines` 降序，并列按 `repoId` 升序 |
+| `totals` | `{ nonTestLines, testLines, totalLines }` | 全社区合计（三条均等于各仓库求和） |
+| `byOrg` | `{ orgId, lines }[]` | **组织维度**（读时派生，lines 降序）：blame 作者 → 账号 → 认领边 → `Person.orgId` → 回落账号采集口径 `orgId` → 回落 `emailDomains` → `unattributed`；恒有 `Σ lines === totals.totalLines` |
+| `updatedAt` | string | `code-lines.json` 信封 `updatedAt`（采集落盘时刻） |
+
+**恒等式**（落盘校验器 + `code-lines:check` 双重断言）：
+
+- 每仓库 `totalLines === nonTestLines + testLines`；
+- 每仓库 `Σ authors[].lines === totalLines`（blame 归属完整）；
+- `Σrepos.totalLines === totals.totalLines`；
+- `ΣbyOrg.lines === totals.totalLines`（读时派生层保证：每个作者必落到唯一组织）；
+- `Σrepos.share === 1`（浮点求和仅作参考，前端按行 `share` 展示）。
+
+**失败场景**：`50001` —— `code-lines.json` 缺失 / 结构损坏（fail-fast）。首次采集前属预期状态，启动自检只 WARN；前端卡片显示「待采集」空态。
+
+**实现**：`repositories/repository.tokens.ts` 的 `CODE_LINES_REPOSITORY`；`providers/ports/code-lines.port.ts` + `providers/json/json-code-lines.provider.ts`（`CODE_LINES_PORT`）；`modules/code-lines/code-lines.controller.ts` / `code-lines.service.ts`；采集脚本 `apps/api/scripts/collect-code-lines.mjs`（`npm run collect:code-lines`），自检 `npm run code-lines:check`。
 
 ---
 

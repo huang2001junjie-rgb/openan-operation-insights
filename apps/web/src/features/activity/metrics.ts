@@ -17,7 +17,7 @@ export const GITHUB_METRICS: Array<MetricOption<GithubMetricKey>> = [
   { value: 'pullRequests', label: '合并 PR' },
   { value: 'commits', label: '提交数' },
   { value: 'issues', label: 'Issue' },
-  { value: 'linesChanged', label: '代码行数' },
+  { value: 'linesChanged', label: '代码变更量' },
 ];
 
 /** 排行数值右侧的单位 */
@@ -33,7 +33,7 @@ export const GITHUB_METRIC_NAME: Record<GithubMetricKey, string> = {
   pullRequests: '合并 PR 数',
   commits: '提交数',
   issues: 'Issue 数',
-  linesChanged: '代码行数',
+  linesChanged: '代码变更量',
 };
 
 /** 环形图圆心文案（与所选口径一致，避免读成固定是提交） */
@@ -41,7 +41,7 @@ export const GITHUB_METRIC_CENTER: Record<GithubMetricKey, string> = {
   pullRequests: '合并 PR 总数',
   commits: '提交总数',
   issues: 'Issue 总数',
-  linesChanged: '代码行数',
+  linesChanged: '代码变更量',
 };
 
 export const CONFLUENCE_METRICS: Array<MetricOption<ConfluenceMetricKey>> = [

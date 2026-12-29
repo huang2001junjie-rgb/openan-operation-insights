@@ -22,7 +22,7 @@ const COLUMNS: Array<{ key: RepoSortKey; label: string; align?: 'right' }> = [
   { key: 'pullRequests', label: '合并 PR', align: 'right' },
   { key: 'commits', label: '提交数', align: 'right' },
   { key: 'issues', label: 'Issue', align: 'right' },
-  { key: 'linesChanged', label: '代码行数', align: 'right' },
+  { key: 'linesChanged', label: '代码变更量', align: 'right' },
   { key: 'contributors', label: '贡献者数', align: 'right' },
   { key: 'orgs', label: '参与组织数', align: 'right' },
 ];

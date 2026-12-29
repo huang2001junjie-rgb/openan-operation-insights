@@ -540,6 +540,15 @@ export interface OrganizationCard extends Organization {
   commits?: number;
   /** 代码量：已合并 PR 的新增 + 删除行数之和（github.linesChanged）；无记录为 0 */
   linesChanged?: number;
+  /**
+   * **代码行数（存量归属，docs/13）**：固定快照上按 `git blame` 归到该组织的当前行数。
+   * 与 `linesChanged`（PR churn）**不是同一口径，不可相加**；全社区恒有
+   * `Σ 组织 codeLines + unattributed ≡ code-lines.json 的总行数`。
+   * `null` = 快照缺失 / 损坏（前端显示「—」，不用 0 冒充）。
+   */
+  codeLines?: number | null;
+  /** 代码行数快照时间（ISO 8601）；快照不可用时为 null */
+  codeLinesSnapshotAt?: string | null;
   /** GitHub 贡献总人数：生效归属桶内有任一 GitHub 贡献记录（PR / 提交 / Issue）的非机器账号数；无记录为 0 */
   githubContributorCount?: number;
   /** Confluence 贡献量：编辑量（confluence.edits，读时派生求和）；无记录为 0 */
@@ -810,5 +819,93 @@ export interface RepoReleasesData {
   } | null;
   /** 平均发布周期（天，保留 1 位小数）：各组件内部发布间隔均值、再按组件等权平均；无任一组件 ≥2 次发布时为 null */
   avgDaysBetweenReleases: number | null;
+  updatedAt: string;
+}
+
+// ---------------------------------------------------------------------------
+// 代码行数（docs/13-code-lines-metric.md）：静态物理行快照，非测试 + 测试
+// ---------------------------------------------------------------------------
+
+/**
+ * `code-lines.json` 的单仓库行数（落盘原子事实）。
+ *
+ * 口径（docs/13）：
+ * - **物理行**：空行、注释行计入；最后一行无换行符也计 1 行；
+ * - **非测试 + 测试 = 总行数**（对同一批计入文件构成完备划分）；
+ * - 排除锁文件 / > 阈值的大 JSON 生成数据 / 依赖目录 / 二进制；
+ * - 测试行只统计 `test/`、`tests/` 目录下的**代码语言**文件（shell e2e 等不计入）。
+ *
+ * `authors` 是 **git blame 归属**（`blame -w -C -C`，当前行归最后修改者）：
+ * 落盘只存 `login` / `githubId` / 邮箱域名 / 匿名 key，**不落完整邮箱**；
+ * 恒等式 `Σ authors[].lines === totalLines` 在落盘校验器断言。
+ * 落盘只存计数与快照，占比与组织归属由读时派生（见 `CodeLinesRepoView.share` / `CodeLinesData.byOrg`）。
+ */
+export interface CodeLinesAuthor {
+  /** 匿名作者 key（邮箱 sha1 前 16 位；`unresolved` = blame 失败或无 git 历史） */
+  authorKey: string;
+  /** GitHub login（来自 `users.noreply.github.com` 邮箱）；解析不到为 null */
+  login: string | null;
+  /** GitHub 数字账号 ID（`12345+login@users.noreply.github.com`）；解析不到为 null */
+  githubId: number | null;
+  /** 邮箱域名（小写；noreply 为 null）——用于按 `Organization.emailDomains` 归属 */
+  emailDomain: string | null;
+  /** 该作者在快照中拥有的当前行数 */
+  lines: number;
+}
+
+export interface CodeLinesRepo {
+  /** 仓库全名 owner/repo */
+  repoId: string;
+  /** 快照提交 SHA */
+  commit: string;
+  /** 非测试物理行 */
+  nonTestLines: number;
+  /** 测试物理行 */
+  testLines: number;
+  /** 总物理行 = nonTestLines + testLines */
+  totalLines: number;
+  /** 参与统计的文件数（测试 + 非测试） */
+  files: number;
+  /** blame 作者归属（按 lines 降序）；恒有 Σ lines === totalLines */
+  authors: CodeLinesAuthor[];
+}
+
+/** `code-lines.json` 的 data 结构 */
+export interface CodeLinesFileData {
+  /** 快照时间（ISO 8601），同一文件内所有仓库共用 */
+  snapshotAt: string;
+  repos: CodeLinesRepo[];
+}
+
+/** `GET /api/code-lines` 的单仓库出参：追加占比（0~1，读时派生） */
+export interface CodeLinesRepoView extends CodeLinesRepo {
+  /** 该仓库总行数 ÷ 全社区总行数；全社区为 0 时为 0 */
+  share: number;
+}
+
+export interface CodeLinesTotals {
+  nonTestLines: number;
+  testLines: number;
+  totalLines: number;
+}
+
+/** 组织维度的代码行数（读时派生：blame 作者 → 账号 → 认领边 → 自然人 → 组织） */
+export interface CodeLinesOrgLines {
+  /** 组织 orgId；解析不到时为伪组织 `unattributed` */
+  orgId: string;
+  /** 该组织在快照中拥有的当前行数 */
+  lines: number;
+}
+
+/** `GET /api/code-lines` 的响应 data */
+export interface CodeLinesData {
+  /** 快照时间（ISO 8601） */
+  snapshotAt: string;
+  /** 按总行数降序（并列按 repoId 升序） */
+  repos: CodeLinesRepoView[];
+  totals: CodeLinesTotals;
+  /** 按组织汇总（lines 降序）；恒有 Σ lines === totals.totalLines */
+  byOrg: CodeLinesOrgLines[];
+  /** 数据文件信封 updatedAt（采集落盘时刻） */
   updatedAt: string;
 }

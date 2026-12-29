@@ -19,7 +19,7 @@ const COLUMNS: Array<{ key: SortKey; label: string; align?: 'right' }> = [
   { key: 'pullRequests', label: '合并 PR', align: 'right' },
   { key: 'commits', label: '提交数', align: 'right' },
   { key: 'issues', label: 'Issue', align: 'right' },
-  { key: 'linesChanged', label: '代码行数', align: 'right' },
+  { key: 'linesChanged', label: '代码变更量', align: 'right' },
 ];
 
 export interface ActivityTableProps {

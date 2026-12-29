@@ -5,6 +5,7 @@ import { JsonContributorContributionProvider } from './json/json-contributor-con
 import { JsonRepoContributionProvider } from './json/json-repo-contribution.provider';
 import { JsonDailyContributionProvider } from './json/json-daily-contribution.provider';
 import { JsonRepoReleaseProvider } from './json/json-repo-release.provider';
+import { JsonCodeLinesProvider } from './json/json-code-lines.provider';
 import { JsonHomeMetricProvider } from './json/json-home-metric.provider';
 import { JsonWikiProvider } from './json/json-wiki.provider';
 import { JsonMeetingAttendanceProvider } from './json/json-meeting-attendance.provider';
@@ -18,6 +19,7 @@ import {
   REPO_CONTRIBUTION_PORT,
   DAILY_CONTRIBUTION_PORT,
   REPO_RELEASE_PORT,
+  CODE_LINES_PORT,
   HOME_METRIC_PORT,
   WIKI_PORT,
   MEETING_ATTENDANCE_PORT,
@@ -50,6 +52,8 @@ import {
     { provide: DAILY_CONTRIBUTION_PORT, useClass: JsonDailyContributionProvider },
     // 组件版本发布（ADR-0019）：github-releases.json 读时派生，恒为 JSON 读实现
     { provide: REPO_RELEASE_PORT, useClass: JsonRepoReleaseProvider },
+    // 代码行数静态快照（docs/13）：code-lines.json 读时派生占比，恒为 JSON 读实现
+    { provide: CODE_LINES_PORT, useClass: JsonCodeLinesProvider },
     { provide: WIKI_PORT, useClass: JsonWikiProvider },
     // 账号级 Confluence 事实（ADR-0008）：与组织级 WIKI_PORT 平行，恒为 JSON 读实现
     { provide: CONFLUENCE_ACCOUNT_PORT, useClass: JsonConfluenceAccountProvider },
@@ -67,6 +71,7 @@ import {
     REPO_CONTRIBUTION_PORT,
     DAILY_CONTRIBUTION_PORT,
     REPO_RELEASE_PORT,
+    CODE_LINES_PORT,
     WIKI_PORT,
     CONFLUENCE_ACCOUNT_PORT,
     SUMMIT_PORT,

@@ -2,6 +2,7 @@ import { Global, Logger, Module, OnApplicationBootstrap, Inject } from '@nestjs/
 import { ConfigService } from '@nestjs/config';
 import { join } from 'node:path';
 import {
+  CodeLinesFileData,
   ConfluenceAccount,
   ConfluenceRequirementEvent,
   Contributor,
@@ -24,6 +25,7 @@ import {
   CONTRIBUTORS_REPOSITORY,
   GITHUB_EVENTS_REPOSITORY,
   GITHUB_RELEASES_REPOSITORY,
+  CODE_LINES_REPOSITORY,
   HOME_REPOSITORY,
   IDENTITY_CLAIMS_REPOSITORY,
   WIKI_REPOSITORY,
@@ -37,6 +39,7 @@ import {
   isConfluenceRequirementEventArray,
   isContributionArray,
   isContributorArray,
+  isCodeLinesFileData,
   isGithubContributionEventArray,
   isGithubReleasesFileData,
   isHomeFileData,
@@ -156,6 +159,17 @@ const repositoryProviders = [
     inject: [ConfigService],
   },
   {
+    provide: CODE_LINES_REPOSITORY,
+    // 代码行数静态快照（docs/13）：由 collect:code-lines 落盘；
+    // v2：新增每仓库 `authors[]`（git blame 归属），旧 v1 文件结构不兼容
+    useFactory: makeRepository<CodeLinesFileData>(
+      'code-lines.json',
+      isCodeLinesFileData,
+      2,
+    ),
+    inject: [ConfigService],
+  },
+  {
     provide: SUMMITS_REPOSITORY,
     useFactory: makeRepository<SummitDetail[]>('summits.json', isSummitDetailArray),
     inject: [ConfigService],
@@ -205,6 +219,8 @@ export class DataBootstrapService implements OnApplicationBootstrap {
     private readonly githubEvents: JsonRepository<GithubContributionEvent[]>,
     @Inject(GITHUB_RELEASES_REPOSITORY)
     private readonly githubReleases: JsonRepository<GithubReleasesFileData>,
+    @Inject(CODE_LINES_REPOSITORY)
+    private readonly codeLines: JsonRepository<CodeLinesFileData>,
     @Inject(SUMMITS_REPOSITORY) private readonly summits: JsonRepository<SummitDetail[]>,
     @Inject(MEETINGS_REPOSITORY)
     private readonly meetings: JsonRepository<MeetingAttendanceMatrix>,
@@ -228,6 +244,7 @@ export class DataBootstrapService implements OnApplicationBootstrap {
       // 自检只 WARN 不阻断启动，GitHub 侧接口在缺失时返回 50001（宁可暴露，不静默为 0）
       this.githubEvents,
       this.githubReleases,
+      this.codeLines,
       this.summits,
       this.meetings,
       this.persons,
@@ -245,6 +262,10 @@ export class DataBootstrapService implements OnApplicationBootstrap {
       [
         this.githubReleases.label,
         'GitHub 侧接口将返回 50001：请先运行 npm run collect:github:full -w @openan/api 采集一次',
+      ],
+      [
+        this.codeLines.label,
+        '代码行数接口将返回 50001：请先运行 npm run collect:code-lines -w @openan/api 采集一次',
       ],
       [
         this.confluenceRequirements.label,
@@ -292,6 +313,7 @@ export class DataBootstrapService implements OnApplicationBootstrap {
     CONTRIBUTORS_REPOSITORY,
     GITHUB_EVENTS_REPOSITORY,
     GITHUB_RELEASES_REPOSITORY,
+    CODE_LINES_REPOSITORY,
     SUMMITS_REPOSITORY,
     MEETINGS_REPOSITORY,
     PERSONS_REPOSITORY,

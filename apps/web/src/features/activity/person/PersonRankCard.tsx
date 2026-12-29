@@ -22,7 +22,7 @@ const GITHUB_OPTIONS: Array<{ value: GithubMetricKey; label: string }> = [
   { value: 'commits', label: '提交数' },
   { value: 'pullRequests', label: '合并 PR' },
   { value: 'issues', label: 'Issue' },
-  { value: 'linesChanged', label: '代码行数' },
+  { value: 'linesChanged', label: '代码变更量' },
   // ADR-0027：`repos`（名下账号 repoIds 并集）随 person-rank 行给出，故可进指标组
   { value: 'repos', label: '参与仓库' },
 ];

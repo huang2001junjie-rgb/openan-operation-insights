@@ -1,4 +1,5 @@
 import {
+  CodeLinesFileData,
   ConfluenceAccount,
   ConfluenceRequirementEvent,
   Contributor,
@@ -389,4 +390,48 @@ export function isIdentityClaim(value: unknown): value is IdentityClaim {
 
 export function isIdentityClaimArray(value: unknown): value is IdentityClaim[] {
   return Array.isArray(value) && value.every(isIdentityClaim);
+}
+
+/**
+ * 代码行数快照（docs/13-code-lines-metric.md）：
+ * - `snapshotAt` 必须是可解析的 ISO 时刻；
+ * - 每仓库计数必须为非负整数，且 `totalLines === nonTestLines + testLines`
+ *   （恒等式在落盘层就校验，避免把「两列之和不等于总数」的数据带进读路径）；
+ * - `authors` 必须是数组，且 `Σ authors[].lines === totalLines`
+ *   （blame 归属不完整的数据一律拒收，组织维度派生依赖这条恒等式）。
+ */
+export function isCodeLinesFileData(value: unknown): value is CodeLinesFileData {
+  if (!isObject(value)) return false;
+  if (!isString(value.snapshotAt) || Number.isNaN(Date.parse(value.snapshotAt))) return false;
+  if (!Array.isArray(value.repos)) return false;
+  return value.repos.every((repo) => {
+    if (!isObject(repo)) return false;
+    if (
+      !isString(repo.repoId) ||
+      !isString(repo.commit) ||
+      !isNonNegativeInteger(repo.nonTestLines) ||
+      !isNonNegativeInteger(repo.testLines) ||
+      !isNonNegativeInteger(repo.totalLines) ||
+      repo.totalLines !== repo.nonTestLines + repo.testLines ||
+      !isNonNegativeInteger(repo.files) ||
+      !Array.isArray(repo.authors)
+    ) {
+      return false;
+    }
+    let authorLines = 0;
+    for (const author of repo.authors) {
+      if (!isObject(author)) return false;
+      if (
+        !isString(author.authorKey) ||
+        !isNullableString(author.login) ||
+        !(author.githubId === null || isNonNegativeInteger(author.githubId)) ||
+        !isNullableString(author.emailDomain) ||
+        !isNonNegativeInteger(author.lines)
+      ) {
+        return false;
+      }
+      authorLines += author.lines;
+    }
+    return authorLines === repo.totalLines;
+  });
 }

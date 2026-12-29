@@ -24,6 +24,8 @@
     "identity:check": "node scripts/identity-check.mjs",
     "person:check": "node scripts/person-check.mjs",
 "release:check": "node scripts/release-check.mjs",
+    "collect:code-lines": "node scripts/collect-code-lines.mjs",
+    "code-lines:check": "node scripts/code-lines-check.mjs",
     "check:organizations": "node scripts/check-organizations.mjs",
     "smoke": "node scripts/smoke.mjs"
   },

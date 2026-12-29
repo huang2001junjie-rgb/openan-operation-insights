@@ -3,7 +3,7 @@ import { IconCheck, IconChevronDown } from '@/components/icons';
 import { usePopoverLayer } from '@/components/ui/usePopoverLayer';
 import { cn } from '@/lib/cn';
 
-/** 「代码量」这一格的可选口径：提交数（commit）与代码量（新增 + 删除行数） */
+/** 「代码」这一格的可选口径：提交数（commit）与代码变更量（新增 + 删除行数） */
 export type CodeMetric = 'commits' | 'lines';
 
 export const CODE_METRICS: Array<{ value: CodeMetric; label: string; unit: string; hint: string }> = [
@@ -15,9 +15,9 @@ export const CODE_METRICS: Array<{ value: CodeMetric; label: string; unit: strin
   },
   {
     value: 'lines',
-    label: '代码量',
+    label: '代码变更量',
     unit: '行',
-    hint: '已合并 PR 的新增 + 删除行数之和（github.linesChanged）',
+    hint: '已合并 PR 的新增 + 删除行数之和（累计流水，非代码存量；github.linesChanged）',
   },
 ];
 
@@ -66,8 +66,8 @@ export function CodeMetricSelect({
         type="button"
         aria-haspopup="listbox"
         aria-expanded={open}
-        aria-label={`代码量口径：${current.label}（点击切换提交数 / 代码行数）`}
-        title="点击切换口径：提交数 / 代码行数"
+        aria-label={`代码口径：${current.label}（点击切换提交数 / 代码变更量）`}
+        title="点击切换口径：提交数 / 代码变更量"
         onClick={() => setOpen((prev) => !prev)}
         className={cn(
           'inline-flex items-center gap-1.5 rounded-lg border bg-white px-2.5 py-1 text-xs font-medium shadow-[0_1px_2px_rgba(22,35,61,0.06)] transition-colors sm:text-sm',
@@ -87,7 +87,7 @@ export function CodeMetricSelect({
       {open ? (
         <ul
           role="listbox"
-          aria-label="代码量口径"
+          aria-label="代码口径"
           className="animate-fade-in absolute left-0 z-30 mt-1.5 w-56 overflow-hidden rounded-xl border border-ink-950/10 bg-ink-850/95 p-1 shadow-[0_24px_48px_-20px_rgba(22,35,61,0.25)] backdrop-blur-xl"
         >
           {CODE_METRICS.map((metric) => {

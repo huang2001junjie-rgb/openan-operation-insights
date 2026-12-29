@@ -9,6 +9,8 @@ export const REPO_CONTRIBUTION_PORT = Symbol('REPO_CONTRIBUTION_PORT');
 export const DAILY_CONTRIBUTION_PORT = Symbol('DAILY_CONTRIBUTION_PORT');
 /** 组件版本发布汇总（github-releases.json 读时派生，不落盘，ADR-0019） */
 export const REPO_RELEASE_PORT = Symbol('REPO_RELEASE_PORT');
+/** 代码行数静态快照（code-lines.json 读时派生占比，docs/13） */
+export const CODE_LINES_PORT = Symbol('CODE_LINES_PORT');
 export const WIKI_PORT = Symbol('WIKI_PORT');
 export const CONFLUENCE_ACCOUNT_PORT = Symbol('CONFLUENCE_ACCOUNT_PORT');
 export const SUMMIT_PORT = Symbol('SUMMIT_PORT');

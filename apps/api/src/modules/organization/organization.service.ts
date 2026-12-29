@@ -6,12 +6,14 @@ import {
   ORGANIZATION_PORT,
   CONTRIBUTOR_CONTRIBUTION_PORT,
   CONFLUENCE_ACCOUNT_PORT,
+  CODE_LINES_PORT,
 } from '../../providers/tokens';
 import { ContributionPort } from '../../providers/ports/contribution.port';
 import { WikiPort } from '../../providers/ports/wiki.port';
 import { OrganizationPort } from '../../providers/ports/organization.port';
 import { ContributorContributionPort } from '../../providers/ports/contributor-contribution.port';
 import { ConfluenceAccountPort } from '../../providers/ports/confluence-account.port';
+import { CodeLinesPort } from '../../providers/ports/code-lines.port';
 
 /** 组织卡片各维度 top 贡献者的取数条数（ADR-0016） */
 const TOP_CONTRIBUTOR_LIMIT = 3;
@@ -39,6 +41,8 @@ export class OrganizationService {
     private readonly contributorContributions: ContributorContributionPort,
     @Inject(CONFLUENCE_ACCOUNT_PORT)
     private readonly confluenceAccounts: ConfluenceAccountPort,
+    @Inject(CODE_LINES_PORT)
+    private readonly codeLines: CodeLinesPort,
   ) {}
 
   async listOrganizations(query: {
@@ -63,6 +67,21 @@ export class OrganizationService {
       this.contributorContributions.getContributorContributions({}),
       this.confluenceAccounts.getConfluenceAccounts({}),
     ]);
+
+    // 代码行数（存量归属，docs/13）：缺失 / 损坏时**不拖垮组织墙**，卡片显示「—」而不是 0
+    const codeLinesByOrg = new Map<string, number>();
+    let codeLinesAvailable = true;
+    let codeLinesSnapshotAt: string | null = null;
+    try {
+      const codeLines = await this.codeLines.getCodeLines();
+      codeLinesSnapshotAt = codeLines.snapshotAt;
+      for (const item of codeLines.byOrg) codeLinesByOrg.set(item.orgId, item.lines);
+    } catch (error) {
+      codeLinesAvailable = false;
+      this.logger.warn(
+        `代码行数快照不可用（组织卡「代码行数」显示「—」）：${(error as Error).message}`,
+      );
+    }
 
     const contributionByOrg = new Map(contributions.map((item) => [item.orgId, item]));
     const wikiByOrg = new Map(wiki.map((item) => [item.orgId, item]));
@@ -115,6 +134,9 @@ export class OrganizationService {
       ...org,
       commits: contributionByOrg.get(org.orgId)?.github.commits ?? 0,
       linesChanged: contributionByOrg.get(org.orgId)?.github.linesChanged ?? 0,
+      // 存量归属（blame）：快照不可用时为 null（前端显示「—」），不用 0 冒充
+      codeLines: codeLinesAvailable ? (codeLinesByOrg.get(org.orgId) ?? 0) : null,
+      codeLinesSnapshotAt: codeLinesAvailable ? codeLinesSnapshotAt : null,
       githubContributorCount: githubContributorByOrg.get(org.orgId) ?? 0,
       confluenceEdits: wikiByOrg.get(org.orgId)?.confluence.edits ?? 0,
       // 无 Confluence 账号记录的组织记 0；与 confluenceEdits 同源（账号级按生效归属分桶）

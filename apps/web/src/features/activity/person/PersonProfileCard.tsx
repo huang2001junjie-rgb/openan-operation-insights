@@ -221,7 +221,7 @@ export function PersonProfileCard({
                     rank={ranks?.issues}
                   />
                   <MetricTile
-                    label="代码行数"
+                    label="代码变更量"
                     value={formatNumber(data.github.metrics.linesChanged)}
                     rank={ranks?.linesChanged}
                   />
@@ -241,7 +241,7 @@ export function PersonProfileCard({
                           <th scope="col" className="text-right">合并 PR</th>
                           <th scope="col" className="text-right">提交数</th>
                           <th scope="col" className="text-right">Issue</th>
-                          <th scope="col" className="text-right">代码行数</th>
+                          <th scope="col" className="text-right">代码变更量</th>
                         </tr>
                       </thead>
                       <tbody>
@@ -311,7 +311,7 @@ export function PersonProfileCard({
                           <th scope="col" className="text-right">合并 PR</th>
                           <th scope="col" className="text-right">提交数</th>
                           <th scope="col" className="text-right">Issue</th>
-                          <th scope="col" className="text-right">代码行数</th>
+                          <th scope="col" className="text-right">代码变更量</th>
                           <th scope="col" className="text-right">仓库</th>
                         </tr>
                       </thead>

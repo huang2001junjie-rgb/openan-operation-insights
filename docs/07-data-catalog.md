@@ -42,7 +42,8 @@ flowchart LR
 | H8 | 社区贡献人数（自然人总数） | 身份匹配控制台维护的**自然人**档案总数（`persons.json` 全量，含未归属组织的）。⚠️ 与组织卡「贡献人数」（平台账号去重数）**不是同一口径**，不可横向比 | ➖ | 派生（`GET /api/identity/persons` 条数） |
 | H9 | 组件数 | 采集范围内的仓库（组件）总数：取 `github-releases.json` 的 `repositories` 清单长度，**含尚无任何贡献事件的仓库**（与版本发布页分母同源） | ➖ | 派生（`GET /api/repo-releases` → `totalInScope`） |
 | H10 | 代码量（累计提交数） | 已合并 PR 内提交总数按生效归属求和（**含机器账号**），全量口径 | ➖ | 派生（**P9 事件明细** → `GET /api/contributions/summary`） |
-| H11 | 今日脉冲（日粒度提交序列） | 近 30 天每日提交数 + 今日值 + 「较昨日同期」。⚠️ **不是实时流**（GitHub 每 6 小时采集一次）：数字必须与 `updatedAt`（采集时刻）成对展示；**今日首次刷新之前改看「昨日提交」**（今日几乎必然是 0，那是「还没采」不是「没人写」），连昨日都没采时不给数字只给告警。日界按 Asia/Shanghai，由前端传 `tzOffsetMinutes=480` | ➖ | 派生（**P9 事件明细** → `GET /api/contributions/daily`，见 04 §5.3.24） |
+| H11 | 今日脉冲（日粒度提交序列） | 近 30 天每日提交数 + 今日值 + 「较昨日同期」。⚠️ **不是实时流**（GitHub 每 6 小时采集一次）：数字必须与 `updatedAt`（采集时刻）成对展示；**今日首次刷新前改看「昨日提交」**（今日几乎必然是 0，那是「还没采」不是「没人写」），连昨日都没采时不给数字只给告警。日界按 Asia/Shanghai，由前端传 `tzOffsetMinutes=480` | ➖ | 派生（**P9 事件明细** → `GET /api/contributions/daily`，见 04 §5.3.23） |
+| H12 | 代码行数（存量归属） | **静态存量口径**：`总行数 = 非测试物理行 + 测试物理行`（物理行含空行/注释；排除锁文件、>100KB 的 JSON 生成数据、依赖/构建目录、二进制；测试只算 `test/`、`tests/` 下代码语言文件）。**首页不展示表格**；只在**组织卡** GitHub 区块第一格给「代码行数」（**只给总行数**，快照不可用显示「—」），组织维度由 `git blame -w -C -C` 把当前行归到最后修改者 → 账号 → 认领边 → 自然人 → 组织（`unattributed` 兜底）。⚠️ 与 H10 的「代码变更量（PR churn）」**不是同一口径，不可相加**（见 docs/13） | ✅ | 静态快照（`code-lines.json` ← `collect:code-lines`；**非读时派生自事件**） |
 
 ### 1.2 社区活跃度 `/activity`
 
@@ -62,6 +63,7 @@ flowchart LR
 | A12 | 个人模式 · Confluence 需求事实 | 需求行级事实明细（谁在哪页哪行被 @ 为联系人），**恒全历史**（需求行无内在日期，ADR-0021 决策 3）；`release` 解析不到显式「—」不 guess；页面 URL 不采不落，由读时按 `confluence.baseUrl + pageId` 拼；**文件缺失（首次 `collect:wiki` 前）不是错误**：降级空数组 + `updatedAt=null`，前端「待采集」空态 | ✅ | 派生（**P10** + Confluence 账号档案 + P6 + P5） |
 | A13 | 个人模式 · 候选池与视角切换 | 顶部「组织视角 / 个人视角」Segmented（URL `?mode=person` 可深链）；候选池 = 有任一来源贡献的自然人 + **全部**来源账号（含未认领 / 多认领 / bot，认领 many-to-many 全列）；候选集与区间无关。前端选择器为**可搜索 combobox**（ADR-0023，纯前端子串过滤）。⚠️ GitHub 认领键为 `githubId`、候选按 `login` 键控，服务读时建 `githubId→login` 映射（档案为主、事件作者兜底） | ✅ | 派生（P5 + P6 + P2 + Confluence 账号档案 + P9） |
 | A14 | 个人模式 · 自然人排行榜 | 个人面板排行榜卡（Top20）：**自然人维度**跨来源（GitHub 四项 + Confluence 三项）指标矩阵，单榜 + 指标 Segmented 排序；**只列自然人**（未认领账号与 bot 不进榜），数字与 A10 画像同派生装配恒一致。GitHub 四项**跟随 A6 区间**，Confluence 三项恒全历史（卡脚按所选指标注明口径）。契约给全量矩阵，排序与 Top20 截断由前端完成（同 A2 形态）；点击条目 = 选中该自然人（写入 URL `?person=`） | ✅ | 派生（P9 + P2 + A7 + P6 + P5 + P1，同 A10 装配） |
+| A15 | 代码行数（仓库 / 组织） | **仓库维度**：非测试行 + 测试行 = 总行数 + 占比（`GET /api/code-lines`）；**组织维度**：`byOrg[]`，由同一批文件的 `git blame` 作者行数读时派生（认领 → 账号采集口径 → 邮箱域名 → `unattributed`），恒有 `Σ byOrg ≡ 总行数`。快照按固定 commit 冻结。与 A1 / A2 / A9 的 **PR 变更量**（churn）不同源、不同量纲，**不可相加**（docs/13） | ✅ | 静态快照（P11 → `GET /api/code-lines`；组织卡 `codeLines` 字段） |
 
 ### 1.3 社区参展 `/summits`
 
@@ -93,6 +95,7 @@ flowchart LR
 | P8 | 组织花名册 | 各组织下的开发者清单与人数 | ➖ | 派生（P5 的 `orgId` 分组，非落盘） |
 | P9 | GitHub 事件明细 | **GitHub 侧唯一原子事实**：一条事件 = 一个已合并 PR 或一条 Issue（幂等键 `kind + repository + number`），带作者快照 / 代码量 / 提交数 / **事件时间戳**。组织级（A1）、账号级（A2）、仓库级（A9）三段数字全部由它读时派生。⚠️ `schemaVersion` **2** 起 `timestamp` **必填**（PR 取 `mergedAt`、Issue 取 `createdAt`）——它是 A6 区间口径的唯一切片依据；缺时间的记录在**采集期整条拒绝**（不落盘、不进聚合）+ `WARN` + 游标 `untimedEvents` 累计（ADR-0018 决策 4）。⚠️ **恒存全量**：区间是读时切片，事件不带任何区间属性。⚠️ **刻意不在 `seed-data/`**：首次 `collect:github:full` 之前磁盘上不存在，GitHub 侧派生端点一律返回 `50001`（启动自检只 WARN） | ✅ | 外部 API（GitHub GraphQL；full 整体替换 / incremental 按幂等键追加；存量数据 `npm run migrate:github-events-v2`（脚本已执行并移除） 抬信封） |
 | P10 | Confluence 需求级事实 | **需求行原子事实**（ADR-0021）：Requirement Proposal 页表格「Contacts」列的 @ 提及 × 所在需求行，一行一条；幂等键 `pageId+rowIndex+accountId`（行内同账号重复提及只记一条），按 `pageId → rowIndex → accountId` 排序落盘；`release` = 祖先链中「Release Planning」之下的一级（解析不到为 `null`，事实照常落盘）。**唯一读路径是个人模式 A12**（组织级 A3 仍读账号级累计计数 A7，两段并存、口径不同）。⚠️ **刻意不落盘页面 URL**：深链由读时按 `confluence.baseUrl + pageId` 拼（baseUrl 未配置则空串）。⚠️ **缺失语义是「待采集」非错误**：读侧降级空数组 + `updatedAt=null`，自检只 WARN——与 P9 的 `50001` 不同 | ✅ | 外部 API（Confluence 正文，与 A3 同轮 `collect:wiki` 写入；采集期恒等自检 `requirementFacts` ≡ 提及数，不等即拒写） |
+| P11 | 代码行数静态快照 | `data/code-lines.json`（`schemaVersion: **2**`）：每仓库 `repoId / commit / nonTestLines / testLines / totalLines / files / **authors[]**`，共用 `snapshotAt`。**物理行**含空行/注释；锁文件恒排除、**> `--json-max-kb`（默认 100KB）的 JSON 生成数据不计**（小配置 JSON 计入）；排除依赖/构建目录与二进制；测试只算 `test/`、`tests/` 下代码语言文件（shell e2e 不计）。**`authors[]`** = `git blame -w -C -C` 的当前行归属（只存 `authorKey / login / githubId / emailDomain / lines`，**不落完整邮箱**）。落盘只存计数、快照与作者行数，`totals` / `share` / `byOrg` 读时派生；`totalLines = nonTestLines + testLines` 与 `Σauthors.lines = totalLines` 在落盘校验器与 `code-lines:check` 双重断言（不一致即拒收）。⚠️ **缺失是「待采集」**：接口返回 `50001`（不静默为 0），组织卡该格显示「—」 | ✅ | 静态扫描 + **增量 blame**（`npm run collect:code-lines`：bare mirror `fetch` → 解析 commit → `git ls-tree -r -l` 重新判定范围 → `git diff --name-only -M` **只对变化文件重跑 blame**，其余复用 `data/.code-lines-cache.json`；日常秒级，可挂 GitHub 6h 采集后；`--full` 全量约 30 分钟） |
 
 ## 2. 详细描述
 

@@ -4,7 +4,7 @@ import { Avatar } from '@/components/ui/Avatar';
 import { Badge, OrganizationTypeBadge } from '@/components/ui/Badge';
 import { IconArrowRight, IconExternal, IconUsers } from '@/components/icons';
 import { cn } from '@/lib/cn';
-import { formatNumber, initialsOf } from '@/lib/format';
+import { formatDateTime, formatNumber, initialsOf } from '@/lib/format';
 import type { OrganizationCard, OrganizationTopContributor, PersonListItem } from '@/types/contract';
 
 /**
@@ -81,11 +81,21 @@ function TopList({ title, items }: { title: string; items: OrganizationTopContri
   );
 }
 
-/** 区块内的单个数字：标签在上、数值 + 单位在下；value 缺失显示「—」 */
-function MetricStat({ label, value, unit }: { label: string; value?: number; unit: string }) {
+/** 区块内的单个数字：标签在上、数值 + 单位在下；value 缺失（undefined / null）显示「—」 */
+function MetricStat({
+  label,
+  value,
+  unit,
+  hint,
+}: {
+  label: string;
+  value?: number | null;
+  unit: string;
+  hint?: string;
+}) {
   return (
     <div className="min-w-0">
-      <p className="truncate text-[0.7rem] text-slate-400" title={label}>
+      <p className="truncate text-[0.7rem] text-slate-400" title={hint ?? label}>
         {label}
       </p>
       {typeof value === 'number' ? (
@@ -94,7 +104,9 @@ function MetricStat({ label, value, unit }: { label: string; value?: number; uni
           <span className="ml-1 text-[0.7rem] font-normal tracking-normal text-slate-500">{unit}</span>
         </p>
       ) : (
-        <p className="mt-1 text-lg font-semibold leading-none text-slate-500">—</p>
+        <p className="mt-1 text-lg font-semibold leading-none text-slate-500" title={hint}>
+          —
+        </p>
       )}
     </div>
   );
@@ -110,7 +122,7 @@ function PlatformSection({
 }: {
   title: string;
   dotClass: string;
-  metrics: Array<{ label: string; value?: number; unit: string }>;
+  metrics: Array<{ label: string; value?: number | null; unit: string; hint?: string }>;
   topTitle: string;
   topItems: OrganizationTopContributor[];
 }) {
@@ -137,13 +149,17 @@ function PlatformSection({
 
 /** 两个平台区块；首页恒为**全量口径**（区块角标写「累计」），与活跃度页区间视图明确区分 */
 function ContributionPanel({ org }: { org: OrganizationCard }) {
+  const snapshotHint = org.codeLinesSnapshotAt
+    ? `代码行数：${formatDateTime(org.codeLinesSnapshotAt)} 快照上按 git blame 归属该组织的当前行数（存量，非 PR 变更量）`
+    : '代码行数：固定快照上按 git blame 归属该组织的当前行数（存量，非 PR 变更量）';
+
   return (
     <div className="mt-4 space-y-4">
       <PlatformSection
         title="GitHub"
         dotClass="bg-brand-500"
         metrics={[
-          { label: '代码量', value: org.linesChanged ?? 0, unit: '行' },
+          { label: '代码行数', value: org.codeLines ?? null, unit: '行', hint: snapshotHint },
           { label: '提交数', value: org.commits ?? 0, unit: '次' },
           { label: '贡献人数', value: org.githubContributorCount ?? 0, unit: '人' },
         ]}

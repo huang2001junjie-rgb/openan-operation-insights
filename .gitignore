@@ -66,3 +66,5 @@ data/
 data.bak.*/
 # 手动验证采集器时的临时数据目录（collector-check.mjs 用系统临时目录，不受影响）
 .tmp-collector*/
+# 代码行数采集的 bare mirror（collect-code-lines 增量 blame 用，可随时删除后重建）
+.cache/

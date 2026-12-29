@@ -92,6 +92,7 @@ cd apps/api && npm run collect:github     # 进入子包写法
 | `npm run collect:wiki:probe` | Confluence | `full` + `--report-only` | **只读探针**：输出选页与解析报告，不写业务数据文件 |
 | `npm run collect:wiki:dev:probe` | Confluence | 同上 | 只读探针 + ts-node |
 | `npm run collect:meetings` | 例会台账 | — | 将 `data/source/meetings.xlsx` 全量重算为 `data/meetings.json`（失败保留旧数据） |
+| `npm run collect:code-lines` | 代码行数快照（GitHub 仓库） | 静态快照 + **增量 `git blame` 归属** | mirror `fetch` → 解析 commit → `git ls-tree -r -l` 重新判定范围 → **只对变化文件重跑 `git blame -w -C -C`**（并发 `--jobs`，其余复用 `data/.code-lines-cache.json`）→ `data/code-lines.json`（非测试 + 测试 = 总行数；`authors[]` 为组织归属来源，见 [13](./13-code-lines-metric.md)）。日常增量秒级，可挂在 GitHub 6h 采集后；`--full` 强制全量（约 30 分钟）；可选 `--head` / `--no-blame` / `--source-dir` / `--mirror-dir` / `--cache-file` / `--json-max-kb` / `--repos` |
 
 ### 2.3 数据校验与自检
 
@@ -102,6 +103,7 @@ cd apps/api && npm run collect:github     # 进入子包写法
 | `npm run identity:check` | 身份认领 / 生效归属 / 候选池 / 花名册 / 区间口径 | `73/73 通过` | ❌ 不联网、无需启动服务 |
 | `npm run person:check` | 个人模式五个 `/api/person-*` 端点（画像 / 事件 / 需求 / 候选池 / 排行榜） | `81 通过 / 0 失败` | ❌ 不联网、无需启动服务 |
 | `npm run release:check` | 版本发布读侧派生：汇总口径 / 版本历史倒序 / `latest ≡ releases[0]` / 发布周期 | `14 通过 / 0 失败` | ❌ 不联网、无需启动服务 |
+| `npm run code-lines:check` | 代码行数快照：`total = nonTest + test`（逐仓库 + 总计）、`Σrepo = totals`、`snapshotAt` 合法 | `全部通过` | ❌ 不联网、无需启动服务 |
 | `npm run smoke` | 运行中服务的核心端点与响应信封 | `26/26` | ✅ 需先启动 API（可不含外网） |
 
 > ⚠️ 五个 `*:check` 脚本都会把合成种子复制到**系统临时目录**运行，结束前逐字节核对仓库真实 `data/` 未被改动；断言总数**以脚本尾部输出为准**，本篇数字随断言增删而更新（变更历史见 [05 §5.4](./05-integration-roadmap.md)）。
