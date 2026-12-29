@@ -284,7 +284,8 @@ export function isSummitDetail(value: unknown): value is SummitDetail {
     isStringArray(value.attendingOrganizations) &&
     isStringArray(value.agendaHighlights) &&
     isStringArray(value.outcomes) &&
-    isNullableString(value.minutesUrl)
+    isNullableString(value.minutesUrl) &&
+    isNullableString(value.reportUrl)
   );
 }
 

@@ -333,6 +333,7 @@ erDiagram
 | `agendaHighlights` | string[] | ✅ | 议程要点 |
 | `outcomes` | string[] | ✅ | 峰会成果 |
 | `minutesUrl` | string | ❌ | 峰会纪要链接；缺失时前端展示 `—` |
+| `reportUrl` | string | ❌ | 社区报道 / 展会详情页外链；前端卡片的「查看详情」按钮指向它，缺失时不显示按钮 |
 
 ### 3.6 `HomeFileData`（`home.json` 的 `data` 结构）
 

@@ -101,6 +101,23 @@
     pointer-events: none;
   }
 
+  /**
+   * 入场券撕票带：两侧各挖一个半圆缺口。
+   * 用 mask 真挖洞（不是拿页面底色圆片盖上去）——卡片带投影，盖色片会比周围亮一圈、像贴了补丁；
+   * 真透明才能透出底下的页面底色与投影。缺口半径 = 带宽的一半，圆心在左右边缘中点。
+   */
+  .ticket-perforation {
+    --notch: 12px;
+    -webkit-mask-image:
+      radial-gradient(circle var(--notch) at 0 50%, transparent calc(var(--notch) - 0.5px), #000 var(--notch)),
+      radial-gradient(circle var(--notch) at 100% 50%, transparent calc(var(--notch) - 0.5px), #000 var(--notch));
+    -webkit-mask-composite: source-in;
+    mask-image:
+      radial-gradient(circle var(--notch) at 0 50%, transparent calc(var(--notch) - 0.5px), #000 var(--notch)),
+      radial-gradient(circle var(--notch) at 100% 50%, transparent calc(var(--notch) - 0.5px), #000 var(--notch));
+    mask-composite: intersect;
+  }
+
   .chip {
     @apply inline-flex items-center gap-1.5 rounded-full border border-ink-600 bg-ink-800
       px-2.5 py-1 text-xs font-medium text-slate-300 transition-colors duration-200;

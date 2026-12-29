@@ -467,6 +467,11 @@ export interface SummitDetail extends SummitSummary {
   agendaHighlights: string[];
   outcomes: string[];
   minutesUrl?: string;
+  /**
+   * 社区报道 / 展会详情页外链（可选）：卡片上的「查看详情」按钮指向它。
+   * 与 `minutesUrl`（纪要）分开——纪要是会议记录，报道是对外发布的详情页。
+   */
+  reportUrl?: string | null;
 }
 
 export interface MetricValue {

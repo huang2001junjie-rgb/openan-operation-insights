@@ -268,6 +268,8 @@ export interface SummitDetail extends SummitSummary {
   agendaHighlights: string[];
   outcomes: string[];
   minutesUrl?: string;
+  /** 社区报道 / 展会详情页外链（可选）：卡片上的「查看详情」按钮指向它 */
+  reportUrl?: string | null;
 }
 
 export interface HomeSummary {
