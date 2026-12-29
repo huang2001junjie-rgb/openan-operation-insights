@@ -54,7 +54,13 @@ async function unwrap<T>(response: Response): Promise<T> {
   try {
     payload = (await response.json()) as ApiResponse<T>;
   } catch {
-    throw new ApiError(-2, `响应不是合法 JSON（HTTP ${response.status}）`, response.status);
+    // 空 body / HTML 错误页通常意味着**后端不可达**（如开发代理 ECONNREFUSED）或网关返回了错误页，
+    // 而不是「接口返回了坏 JSON」——按后者报错会让人去查接口实现，方向完全错。
+    throw new ApiError(
+      -2,
+      `后端未返回 JSON（HTTP ${response.status}），请确认 API 已启动且代理目标可达`,
+      response.status,
+    );
   }
 
   if (!payload || typeof payload.code !== 'number') {

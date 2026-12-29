@@ -3,7 +3,9 @@ import { Link, useSearchParams } from 'react-router-dom';
 import { PageHeading } from '@/components/layout/PageHeading';
 import { Badge } from '@/components/ui/Badge';
 import { Card } from '@/components/ui/Card';
-import { IconArrowRight } from '@/components/icons';
+import { Button } from '@/components/ui/Field';
+import { IconArrowRight, IconFile } from '@/components/icons';
+import { AnnualLetterDialog } from '@/features/activity/annual/AnnualLetterDialog';
 import { PersonModePanel } from '@/features/activity/person/PersonModePanel';
 import { selectionOf } from '@/features/activity/person/PersonEntityPicker';
 import { ActivityFilters, type ActivityFilterState } from '@/features/activity/ActivityFilters';
@@ -86,6 +88,8 @@ function ConfluenceClaimNotice({ count }: { count: number }) {
 
 export function ActivityPage() {
   const [searchParams, setSearchParams] = useSearchParams();
+  /** 贡献感谢信生成（ADR-0028）：只生成草稿，口径独立于本页筛选器 */
+  const [isLetterOpen, setLetterOpen] = useState(false);
 
   /**
    * 深链选中组织 / 仓库（首页组织卡片「贡献明细」→ `/activity?org=<orgId>`、
@@ -390,7 +394,22 @@ export function ActivityPage() {
             {isFiltersDirty && isOrgMode ? <Badge tone="amber">已应用筛选</Badge> : null}
           </>
         }
+        actions={
+          <Button variant="primary" className="h-9 px-3.5 text-xs" onClick={() => setLetterOpen(true)}>
+            <IconFile width={14} height={14} />
+            贡献感谢信生成
+          </Button>
+        }
       />
+
+      {isLetterOpen ? (
+        <AnnualLetterDialog
+          organizations={organizations}
+          defaultTarget={mode === 'person' ? 'person' : 'org'}
+          presetOrgIds={filters.orgIds}
+          onClose={() => setLetterOpen(false)}
+        />
+      ) : null}
 
       {/* 视图脊：视角 × 来源 两个维度同一行、尺寸分级（原先是上下两条同款 Segmented + 页头徽标三处重复） */}
       <ActivityViewSpine
